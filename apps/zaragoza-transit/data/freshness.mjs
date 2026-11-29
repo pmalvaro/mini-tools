@@ -1,5 +1,5 @@
 export const freshnessDefaults = Object.freeze({
-  freshMs: 120_000,
+  freshMs: 60_000,
   expiresMs: 600_000,
   staticRefreshMs: 86_400_000,
   staticExpiresMs: 30 * 86_400_000,
@@ -18,7 +18,7 @@ export function createFreshnessPolicy(options = {}) {
     if (!Number.isFinite(timestamp)) return 'unknown';
     const age = now - timestamp;
     if (age >= expiresMs) return 'expired';
-    return age > freshMs ? 'stale' : 'fresh';
+    return age >= freshMs ? 'stale' : 'fresh';
   }
 
   function staticStatus(obtainedAt, now = Date.now()) {

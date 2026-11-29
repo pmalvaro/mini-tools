@@ -51,7 +51,7 @@ export function createBusAdapter(http, { now = Date.now } = {}) {
       const requestedId = identifier(id);
       if (!requestedId) throw invalidResponse('El identificador de parada de autobús no es válido.');
       const raw = recordsFromDetail(await http.getJson(`poste-autobus/${encodeURIComponent(requestedId)}`, {
-        params: { srsname: 'wgs84' }, signal,
+        params: { srsname: 'wgs84' }, signal, retry: false,
       }));
       if (!raw) throw invalidResponse('No se encontró la parada de autobús solicitada.');
       const stop = normalizeStop(raw, 'bus');

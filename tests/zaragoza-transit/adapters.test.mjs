@@ -69,6 +69,7 @@ test('bus snapshot normalizes known arrivals and keeps availability false for pa
   const signal = { test: true };
   const result = await createBusAdapter(http, { now: () => FIXED_NOW }).getStopSnapshot('688', { signal });
   assert.equal(http.calls[0].path, 'poste-autobus/688');
+  assert.equal(http.calls[0].retry, false);
   assert.equal(http.calls[0].signal, signal);
   assert.equal(http.calls[0].params.srsname, 'wgs84');
   assert.equal(result.stop.id, '688');
@@ -89,6 +90,7 @@ test('tram snapshot parses arrival minutes and notices', async () => {
   } });
   const result = await createTramAdapter(http, { now: () => FIXED_NOW }).getStopSnapshot('T01');
   assert.equal(http.calls[0].path, 'parada-tranvia/T01.json');
+  assert.equal(http.calls[0].retry, false);
   assert.equal(result.arrivalsAvailable, true);
   assert.equal(result.arrivals.length, 1);
   assert.equal(result.arrivals[0].line, 'L1');

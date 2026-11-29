@@ -133,7 +133,7 @@ export function createHttpClient({
     }
   }
 
-  async function request(url, signal) {
+  async function request(url, signal, retryLimit) {
     for (let attempt = 0; ; attempt += 1) {
       if (signal.aborted) throw cancellation(signal);
       const outcome = await attemptRequest(url, signal);
@@ -141,7 +141,7 @@ export function createHttpClient({
       if (!outcome.error) return outcome.value;
 
       // Respect long server delays by leaving the retry to a future explicit request.
-      if (!outcome.retryable || attempt === retries || outcome.waitMs > retryDelayMs * 10) {
+      if (!outcome.retryable || attempt === retryLimit || outcome.waitMs > retryDelayMs * 10) {
         throw outcome.error;
       }
       const backoff = retryDelayMs * 2 ** attempt;
@@ -149,7 +149,7 @@ export function createHttpClient({
     }
   }
 
-  function getJson(path, { params, signal } = {}) {
+  function getJson(path, { params, signal, retry = true } = {}) {
     if (signal?.aborted) return Promise.reject(cancellation(signal));
     const url = buildUrl(base, path, params);
     let entry = inFlight.get(url);
@@ -161,7 +161,7 @@ export function createHttpClient({
       const controller = new AbortController();
       entry = { controller, users: 0, promise: null };
       inFlight.set(url, entry);
-      entry.promise = request(url, controller.signal).finally(release);
+      entry.promise = request(url, controller.signal, retry ? retries : 0).finally(release);
     }
 
     entry.users += 1;

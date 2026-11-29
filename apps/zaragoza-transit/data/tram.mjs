@@ -26,7 +26,7 @@ export function createTramAdapter(http, { now = Date.now } = {}) {
       const requestedId = identifier(id);
       if (!requestedId) throw invalidResponse('El identificador de parada de tranvía no es válido.');
       const raw = detailRecord(await http.getJson(`parada-tranvia/${encodeURIComponent(requestedId)}.json`, {
-        params: { srsname: 'wgs84' }, signal,
+        params: { srsname: 'wgs84' }, signal, retry: false,
       }));
       if (!raw) throw invalidResponse('No se encontró la parada de tranvía solicitada.');
       const stop = normalizeStop(raw, 'tram');

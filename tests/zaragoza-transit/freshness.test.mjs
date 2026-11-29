@@ -32,7 +32,8 @@ test('anchors the ETA to the source and assesses remaining minutes, expiry and p
   assert.equal(arrival.estimatedAt, '2026-11-29T17:06:00.000Z');
   assert.equal(arrival.obtainedAt, obtained);
   const assessAt = (minutes, estimate = arrival) => policy.assessArrival(estimate, Date.parse(source) + minutes * 60_000);
-  assert.deepEqual(assessAt(2), { status: 'fresh', freshness: 'fresh', remainingMinutes: 4 });
+  assert.deepEqual(assessAt(0.99), { status: 'fresh', freshness: 'fresh', remainingMinutes: 6 });
+  assert.deepEqual(assessAt(1), { status: 'stale', freshness: 'stale', remainingMinutes: 5 });
   assert.deepEqual(assessAt(3), { status: 'stale', freshness: 'stale', remainingMinutes: 3 });
   assert.equal(assessAt(5.5).remainingMinutes, 1);
   assert.deepEqual(assessAt(6), { status: 'stale', freshness: 'stale', remainingMinutes: 0 });
@@ -47,7 +48,8 @@ test('supports custom freshness thresholds for dynamic and static data', () => {
   const source = '2026-11-29T17:00:00.000Z';
   const time = Date.parse(source);
   assert.equal(policy.dynamicStatus(null, time), 'unknown');
-  assert.equal(policy.dynamicStatus(source, time + 501), 'stale');
+  assert.equal(policy.dynamicStatus(source, time + 499), 'fresh');
+  assert.equal(policy.dynamicStatus(source, time + 500), 'stale');
   assert.equal(policy.dynamicStatus(source, time + 1000), 'expired');
   assert.equal(policy.staticStatus(source, time + 99), 'fresh');
   assert.equal(policy.staticStatus(source, time + 100), 'stale');

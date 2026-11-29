@@ -73,6 +73,19 @@ test("preserves HTTP classification for non-JSON errors and respects a long Retr
   assert.equal(calls, 1);
 });
 
+test("a request can opt out of automatic retries", async () => {
+  let calls = 0;
+  const client = createHttpClient({
+    fetchImpl: async () => {
+      calls += 1;
+      return jsonResponse({ status: 400, mensaje: "java.net.SocketTimeoutException: connect timed out" }, { status: 400 });
+    },
+    retryDelayMs: 0,
+  });
+  await assert.rejects(client.getJson("stop-688", { retry: false }), { kind: "unavailable", status: 400 });
+  assert.equal(calls, 1);
+});
+
 test("reports invalid JSON and exhausted transport timeouts as typed errors", async () => {
   const invalid = createHttpClient({ fetchImpl: async () => new Response("not json") });
   await assert.rejects(invalid.getJson("stops"), (error) => error.kind === "invalid-response");
