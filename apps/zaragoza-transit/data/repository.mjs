@@ -177,6 +177,7 @@ export function createTransitRepository({
     getFavorites: () => storage.read('favorites', isFavorites),
     saveFavorites: (favorites) => storage.write('favorites', favorites, isFavorites),
     removeFavorites: () => storage.remove('favorites'),
+    assessSnapshot: (snapshot) => policy.dynamicStatus(snapshot.sourceUpdatedAt, now()),
     assessArrival: (arrival) => policy.assessArrival(arrival, now()),
   };
 }

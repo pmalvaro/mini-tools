@@ -1,15 +1,15 @@
 # Zaragoza Transit
 
-Zaragoza Transit prepara la consulta de estimaciones de autobuses y tranvías con la API pública del Ayuntamiento de Zaragoza. Esta fase ofrece una página mínima instalable y una capa de datos independiente de la interfaz. Utiliza HTML, módulos ES, `fetch`, `localStorage` y un service worker. Se sirve como sitio estático en GitHub Pages, sin build, dependencias de producción ni backend.
+Zaragoza Transit permite buscar paradas por nombre tras elegir una línea o por número de poste directamente. Al abrir una parada, consulta las estimaciones de autobuses y tranvías con la API pública del Ayuntamiento de Zaragoza. Utiliza HTML, módulos ES, `fetch`, `localStorage` y un service worker. Se sirve como sitio estático en GitHub Pages, sin build, dependencias de producción ni backend.
 
 ## Estructura
 
 ```text
 apps/zaragoza-transit/
-  index.html, app.mjs, manifest.webmanifest, sw.js, icons/
+  index.html, styles.css, app.mjs, ui.mjs, manifest.webmanifest, sw.js, icons/
   data/
     http.mjs, catalog.mjs, bus.mjs, tram.mjs
-    model.mjs, freshness.mjs, storage.mjs, repository.mjs, refresh.mjs
+    model.mjs, freshness.mjs, storage.mjs, repository.mjs, refresh.mjs, search.mjs
 docs/zaragoza-transit/README.md
 tests/zaragoza-transit/*.test.mjs
 ```
@@ -17,6 +17,7 @@ tests/zaragoza-transit/*.test.mjs
 | Módulo | Responsabilidad |
 | --- | --- |
 | `app.mjs` | Instancia y exporta el repositorio. Registra el service worker. |
+| `ui.mjs` | Gestiona la selección de línea, la búsqueda y el detalle de paradas. |
 | `http.mjs` | Construye peticiones JSON, comparte solicitudes concurrentes, cancela y clasifica fallos. |
 | `bus.mjs`, `tram.mjs` | Conocen los endpoints y adaptan cada respuesta municipal al modelo común. |
 | `catalog.mjs` | Pagina los catálogos según el tamaño recibido y `totalCount`. Detecta páginas sin progreso, cambios de total e identificadores ausentes o duplicados. |
@@ -25,6 +26,7 @@ tests/zaragoza-transit/*.test.mjs
 | `storage.mjs` | Lee, valida, escribe y elimina entradas versionadas en `localStorage`. |
 | `repository.mjs` | Coordina adaptadores, persistencia y política de vigencia. Expone operaciones locales y de red. |
 | `refresh.mjs` | Programa la actualización explícita de un conjunto de paradas. |
+| `search.mjs` | Extrae las líneas y números de los postes de bus del catálogo municipal. Busca por nombre y línea o por número exacto. |
 | `sw.js` | Precarga los recursos estáticos declarados y gestiona la caché del ámbito de la app. |
 
 `app.mjs` depende del repositorio. El repositorio usa los adaptadores, la persistencia y la política de vigencia. Los adaptadores comparten el cliente HTTP, la paginación y el modelo. El controlador periódico recibe un repositorio y el service worker gestiona únicamente recursos estáticos.
@@ -63,12 +65,11 @@ Los minutos del proveedor se suman al instante de actualización de la fuente. L
 
 | Datos | Política predeterminada |
 | --- | --- |
-| Estimaciones y avisos | Hasta 2 min inclusive desde la actualización de la fuente, `fresh`. Después y hasta cumplir 10 min, `stale`. A partir de 10 min, `expired`. Sin fecha fiable, `unknown`. |
+| Estimaciones y avisos | Antes de que se cumpla 1 min desde la actualización de la fuente, `fresh`. Desde 1 min y hasta cumplir 10 min, `stale`. A partir de 10 min, `expired`. Sin fecha fiable, `unknown`. |
 | Instante estimado superado | `passed`, con la vigencia de la fuente disponible en `freshness` y los minutos restantes en `null`. Este estado solo indica que pasó la hora estimada. |
 | Catálogos y líneas | Reutilización local hasta 24 h desde la obtención. A partir de 24 h, la siguiente llamada de actualización intenta renovar la copia. Se elimina cuando alcanza 30 días. |
-| Refresco periódico | 60 s entre el fin de un ciclo y el inicio del siguiente. Se consultan las paradas solicitadas de forma secuencial. Se pausa cuando la página se oculta o el navegador queda sin conexión. |
 
-`createFreshnessPolicy()` permite configurar los umbrales. `createRefreshController(repository, { intervalMs, onResult, onError })` crea un controlador para uso futuro. `start([{ transport, id }])` activa el ciclo y `stop()` lo cancela. La página inicia únicamente el service worker.
+`createFreshnessPolicy()` permite configurar los umbrales. La interfaz hace una sola petición de llegadas al abrir una parada o pulsar **Actualizar**. La cuenta se recalcula localmente mientras la parada está visible y se muestra un aviso al cumplirse un minuto desde la actualización de la fuente. El controlador periódico `createRefreshController()` queda disponible para otros usos y la interfaz prescinde de él.
 
 ## Uso del repositorio y persistencia
 
@@ -82,7 +83,7 @@ Las lecturas y actualizaciones principales devuelven `{ value, origin, freshness
 
 ## HTTP, instalación y funcionamiento sin conexión
 
-El cliente utiliza peticiones GET con `Accept: application/json` y `cache: 'no-store'`. Tiene un timeout configurable por intento de 8 s y, por defecto, un reintento con espera progresiva. Se reintenta ante problemas de red, timeout y estados transitorios como 408, 429 y 5xx. El HTTP 400 solo se reintenta ante el JSON con el error municipal de timeout interno que se observó en el detalle de bus. Una espera larga indicada por `Retry-After` se deja para una consulta posterior. Los errores se clasifican como `network`, `timeout`, `http`, `invalid-response`, `unavailable` o `cancelled`.
+El cliente utiliza peticiones GET con `Accept: application/json` y `cache: 'no-store'`. Tiene un timeout configurable por intento de 8 s. Los catálogos y las líneas pueden hacer un reintento con espera progresiva ante problemas de red, timeout y estados transitorios como 408, 429 y 5xx. Cada consulta de llegadas realiza un solo intento, incluso cuando el servidor devuelve el HTTP 400 con timeout interno conocido. Una espera larga indicada por `Retry-After` se deja para una consulta posterior. Los errores se clasifican como `network`, `timeout`, `http`, `invalid-response`, `unavailable` o `cancelled`.
 
 El service worker precarga el HTML, manifiesto, iconos y módulos de la app. Tras la primera visita en una conexión válida y la activación del worker, la página y sus módulos pueden cargar sin red. Los datos ya obtenidos se leen de `localStorage` con la vigencia descrita arriba. Las peticiones municipales quedan fuera de Cache Storage. Sube la versión de la caché de la app al cambiar un recurso precargado. Al activarse la nueva versión, el worker elimina las cachés antiguas de su mismo ámbito.
 

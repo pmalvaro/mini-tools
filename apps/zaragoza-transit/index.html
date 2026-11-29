@@ -4,16 +4,81 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#173b35">
-  <meta name="description" content="Consulta información del transporte urbano de Zaragoza.">
+  <meta name="description" content="Busca paradas y consulta las llegadas de bus y tranvía en Zaragoza.">
   <title>Zaragoza Transit</title>
   <link rel="manifest" href="./manifest.webmanifest">
   <link rel="icon" href="./icons/icon-192.png" type="image/png">
   <link rel="apple-touch-icon" href="./icons/icon-180.png">
-  <script type="module" src="./app.mjs"></script>
+  <link rel="stylesheet" href="./styles.css">
+  <script type="module" src="./ui.mjs"></script>
 </head>
 <body>
-  <main>
-    <h1>Zaragoza Transit</h1>
+  <main class="shell">
+    <header class="masthead">
+      <img src="./icons/icon-192.png" alt="" width="48" height="48">
+      <h1>Zaragoza Transit</h1>
+    </header>
+
+    <div id="search-screen">
+      <section class="search-card" aria-label="Buscar paradas">
+        <div class="mode-switch" role="group" aria-label="Tipo de búsqueda">
+          <button id="name-mode" type="button" aria-pressed="true" aria-controls="name-form">Por nombre</button>
+          <button id="number-mode" type="button" aria-pressed="false" aria-controls="number-form">Por número de poste</button>
+        </div>
+
+        <form id="name-form" class="search-form">
+          <div class="field">
+            <label for="line-prefix">Filtrar líneas</label>
+            <input id="line-prefix" type="search" placeholder="Empieza por (p. ej., 10)" autocomplete="off" aria-controls="line">
+            <label for="line">Línea</label>
+            <select id="line" required>
+              <option value="">Selecciona una línea</option>
+              <optgroup id="bus-lines" label="Autobús"></optgroup>
+              <optgroup id="tram-lines" label="Tranvía"></optgroup>
+            </select>
+            <p id="line-status" class="hint" role="status"></p>
+            <button id="retry-lines" class="secondary" type="button" hidden>Reintentar cargar líneas de bus</button>
+          </div>
+          <div class="field">
+            <label for="stop-name">Nombre de la parada</label>
+            <input id="stop-name" type="search" placeholder="P. ej., Plaza de España" autocomplete="off">
+          </div>
+          <div class="search-action"><button class="primary" type="submit">Buscar paradas</button></div>
+        </form>
+
+        <form id="number-form" class="search-form" hidden>
+          <div class="field">
+            <label for="stop-number">Número de poste</label>
+            <input id="stop-number" type="search" inputmode="numeric" placeholder="P. ej., 401" autocomplete="off" required>
+          </div>
+          <div class="search-action"><button class="primary" type="submit">Buscar poste</button></div>
+        </form>
+      </section>
+
+      <section id="results" class="results" aria-labelledby="results-heading" hidden>
+        <div class="section-heading"><h2 id="results-heading">Paradas</h2></div>
+        <p id="search-status" class="status" role="status"></p>
+        <ul id="stop-list" class="stop-list"></ul>
+      </section>
+    </div>
+
+    <section id="detail" class="detail" aria-labelledby="detail-heading" hidden>
+      <button id="back" class="secondary" type="button">Volver a las paradas</button>
+      <div class="section-heading">
+        <div>
+          <h2 id="detail-heading" tabindex="-1"></h2>
+          <p id="detail-meta" class="stop-meta"></p>
+        </div>
+        <button id="refresh" class="secondary" type="button">Actualizar</button>
+      </div>
+      <p id="detail-status" class="status" role="status"></p>
+      <ul id="arrivals" class="arrivals" aria-label="Llegadas estimadas"></ul>
+      <section id="notices" class="notices" aria-label="Avisos" hidden>
+        <h3>Avisos</h3>
+        <ul id="notice-list"></ul>
+      </section>
+    </section>
+    <noscript>Activa JavaScript para buscar paradas.</noscript>
   </main>
 </body>
 </html>

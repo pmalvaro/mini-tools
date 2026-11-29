@@ -1,0 +1,52 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { describeStop, filterLinesByPrefix, findStopsByName, findStopsByNumber, linesForStops } from '../../apps/zaragoza-transit/data/search.mjs';
+
+const stops = [
+  { transport: 'bus', id: 'tuZsa-688', title: '(688) P. Reyes De Aragón N.º 24 Líneas: 58, 28, N1' },
+  { transport: 'bus', id: 'rural-329', title: '(329) Estación Delicias (Vestíbulo de salidas AVE) Líneas: 501' },
+  { transport: 'bus', id: 'tuzsa-128', title: '(128) Paseo Aragón Líneas: 128' },
+  { transport: 'tram', id: '688', title: 'P. Reyes de Aragón' },
+  { transport: 'tram', id: '101', title: 'Plaza Aragón' },
+  { transport: 'tram', id: '102', title: 'Plaza Aragón' },
+];
+
+test('describeStop removes catalog markers while retaining the visible stop name', () => {
+  assert.deepEqual(describeStop(stops[0]), {
+    ...stops[0], name: 'P. Reyes De Aragón N.º 24', number: '688', lines: ['58', '28', 'N1'],
+  });
+  assert.equal(describeStop(stops[1]).name, 'Estación Delicias (Vestíbulo de salidas AVE)');
+  assert.equal(describeStop(stops[4]).number, '101');
+});
+
+test('linesForStops returns sorted unique line codes', () => {
+  assert.deepEqual(linesForStops(stops), ['28', '58', '128', '501', 'N1']);
+  assert.deepEqual(linesForStops([{ transport: 'tram', id: '101', title: 'Plaza Aragón' }]), []);
+});
+
+test('line filtering matches only the beginning of a code', () => {
+  const lines = ['15', '54', '59', '101', '102', '110', '154', 'L1', 'N5'];
+  assert.deepEqual(filterLinesByPrefix(lines, '10'), ['101', '102']);
+  assert.deepEqual(filterLinesByPrefix(lines, '5'), ['54', '59']);
+  assert.deepEqual(filterLinesByPrefix(lines, ' l '), ['L1']);
+  assert.deepEqual(filterLinesByPrefix(lines, ''), lines);
+  assert.deepEqual(filterLinesByPrefix(lines, '999'), []);
+});
+
+test('findStopsByName supports accent-insensitive token matching, exact line membership and blank queries', () => {
+  const found = findStopsByName(stops, 'bus', '28', 'aragon 24');
+  assert.deepEqual(found.map(({ id }) => id), ['tuZsa-688']);
+  assert.deepEqual(findStopsByName(stops, 'bus', '28', 'reyes').map(({ id }) => id), ['tuZsa-688']);
+  assert.deepEqual(findStopsByName(stops, 'bus', '28', 'aragon').map(({ id }) => id), ['tuZsa-688']);
+  assert.deepEqual(findStopsByName(stops, 'bus', '28', '').map(({ id }) => id), ['tuZsa-688']);
+  assert.deepEqual(findStopsByName(stops, 'tram', 'L1', 'aragon').map(({ id }) => id), ['688', '101', '102']);
+  assert.deepEqual(findStopsByName(stops, 'bus', '128', 'aragon').map(({ id }) => id), ['tuzsa-128']);
+});
+
+test('findStopsByNumber returns every numeric collision and accepts exact official IDs', () => {
+  assert.deepEqual(findStopsByNumber(stops, ' 0688 ').map(({ id }) => id), ['688', 'tuZsa-688']);
+  assert.deepEqual(findStopsByNumber(stops, ' TUZSA-688 ').map(({ id }) => id), ['tuZsa-688']);
+  assert.deepEqual(findStopsByNumber(stops, 'rUrAl-329').map(({ id }) => id), ['rural-329']);
+  assert.deepEqual(findStopsByNumber(stops, '28').map(({ id }) => id), []);
+  assert.deepEqual(findStopsByNumber(stops, '  ').map(({ id }) => id), []);
+});

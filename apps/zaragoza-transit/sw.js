@@ -1,10 +1,12 @@
 const scope = self.registration.scope;
 const cachePrefix = `mini-tools:${scope}:`;
-const cacheName = `${cachePrefix}v4.1`;
+const cacheName = `${cachePrefix}v8`;
 const files = [
   './',
   './index.html',
   './app.mjs',
+  './ui.mjs',
+  './styles.css',
   './manifest.webmanifest',
   './icons/icon-180.png',
   './icons/icon-192.png',
@@ -18,6 +20,7 @@ const files = [
   './data/storage.mjs',
   './data/repository.mjs',
   './data/refresh.mjs',
+  './data/search.mjs',
 ];
 const assets = new Set(files.map((file) => new URL(file, scope).href));
 
