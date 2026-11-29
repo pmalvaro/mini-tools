@@ -1,15 +1,102 @@
 :root {
   color-scheme: light dark;
   font-family: system-ui, sans-serif;
-  line-height: 1.6;
+  line-height: 1.5;
+  --page: light-dark(#f4f6fa, #111722);
+  --surface: light-dark(#fff, #1a2331);
+  --text: light-dark(#172135, #f0f4fa);
+  --secondary: light-dark(#505d70, #b6c2d4);
+  --border: light-dark(#dbe2ec, #354359);
+  --accent: light-dark(#355fba, #a4bfff);
 }
 
 body {
   margin: 0;
+  background: var(--page);
+  color: var(--text);
 }
 
 main {
-  max-width: 38rem;
+  max-width: 76rem;
   margin: 0 auto;
-  padding: 3rem 1.25rem;
+  padding: clamp(2.5rem, 8vw, 6rem) clamp(1rem, 4vw, 2.5rem);
+}
+
+h1 {
+  margin: 0 0 1.5rem;
+  font-size: clamp(2.25rem, 5vw, 3.75rem);
+  line-height: 1.08;
+  letter-spacing: -0.05em;
+}
+
+.tool-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 1rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.tool-grid > li {
+  display: flex;
+}
+
+.tool-card {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.875rem;
+  flex: 1;
+  padding: 1.125rem;
+  border: 1px solid var(--border);
+  border-radius: 1rem;
+  background: var(--surface);
+  color: inherit;
+  text-decoration: none;
+}
+
+.tool-card img {
+  flex: none;
+  border-radius: 0.75rem;
+}
+
+.tool-card h2 {
+  margin: 0 0 0.25rem;
+  font-size: 1.0625rem;
+  line-height: 1.25;
+}
+
+.tool-card p {
+  margin: 0;
+  color: var(--secondary);
+  font-size: 0.875rem;
+}
+
+.tool-card:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 3px;
+}
+
+@media (hover: hover) {
+  .tool-card:hover {
+    border-color: var(--accent);
+  }
+
+  .tool-card:hover h2 {
+    color: var(--accent);
+    text-decoration: underline;
+    text-underline-offset: 0.2em;
+  }
+}
+
+@media (min-width: 36rem) {
+  .tool-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (min-width: 70rem) {
+  .tool-grid {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
 }
