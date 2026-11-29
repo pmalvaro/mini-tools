@@ -7,8 +7,10 @@ const nameMode = element('name-mode');
 const numberMode = element('number-mode');
 const nameForm = element('name-form');
 const numberForm = element('number-form');
-const linePrefix = element('line-prefix');
-const lineSelect = element('line');
+const lineInput = element('line');
+const linePopup = element('line-popup');
+const lineOptions = element('line-options');
+const lineEmpty = element('line-empty');
 const lineStatus = element('line-status');
 const retryLines = element('retry-lines');
 const results = element('results');
@@ -29,7 +31,9 @@ let arrivalRequest = null;
 let arrivalTimer = null;
 let renderedArrivals = null;
 let busLines = [];
-let busLineStatus = '';
+let selectedLine = null;
+let lineMatches = [];
+let activeLine = -1;
 
 function node(tag, className, text) {
   const child = document.createElement(tag);
@@ -48,33 +52,92 @@ function loadCatalog(transport) {
 }
 
 function renderLineOptions() {
-  const current = lineSelect.value;
-  const busMatches = filterLinesByPrefix(busLines, linePrefix.value);
-  const tramMatches = filterLinesByPrefix(['L1'], linePrefix.value);
-  const busGroup = element('bus-lines');
-  const tramGroup = element('tram-lines');
+  if (linePopup.hidden) return;
+  const prefix = selectedLine ? '' : lineInput.value;
+  lineMatches = [
+    ...filterLinesByPrefix(busLines, prefix).map((code) => ({ code, transport: 'bus' })),
+    ...filterLinesByPrefix(['L1'], prefix).map((code) => ({ code, transport: 'tram' })),
+  ];
+  lineOptions.replaceChildren(...lineMatches.map(({ code, transport }, index) => {
+    const option = node('li', 'line-option');
+    option.id = `line-option-${index}`;
+    option.dataset.index = String(index);
+    option.setAttribute('role', 'option');
+    option.setAttribute('aria-selected', 'false');
+    option.append(node('span', 'line-code', code), node('span', 'line-transport', transport === 'bus' ? 'Autobús' : 'Tranvía'));
+    return option;
+  }));
+  setActiveLine(-1);
+  lineEmpty.hidden = lineMatches.length > 0;
+}
 
-  busGroup.replaceChildren(...busMatches.map((line) => new Option(line, `bus:${line}`)));
-  tramGroup.replaceChildren(...tramMatches.map((line) => new Option(`${line} · Tranvía`, `tram:${line}`)));
-  busGroup.hidden = busMatches.length === 0;
-  tramGroup.hidden = tramMatches.length === 0;
+function setActiveLine(index) {
+  lineOptions.children[activeLine]?.setAttribute('aria-selected', 'false');
+  activeLine = index;
+  const option = lineOptions.children[index];
+  if (option) {
+    option.setAttribute('aria-selected', 'true');
+    lineInput.setAttribute('aria-activedescendant', option.id);
+    option.scrollIntoView({ block: 'nearest' });
+  } else {
+    lineInput.removeAttribute('aria-activedescendant');
+  }
+}
 
-  const values = [...lineSelect.options].map(({ value }) => value);
-  lineSelect.value = values.includes(current) ? current : '';
-  if (current && !lineSelect.value) clearSearch();
-  const noMatches = linePrefix.value.trim() && values.length === 1;
-  lineStatus.textContent = busLineStatus || (noMatches ? 'Ninguna línea empieza por ese prefijo.' : '');
+function openLineOptions() {
+  if (!linePopup.hidden) return;
+  linePopup.hidden = false;
+  lineInput.setAttribute('aria-expanded', 'true');
+  renderLineOptions();
+  linePopup.scrollTop = 0;
+}
+
+function closeLineOptions() {
+  linePopup.hidden = true;
+  lineInput.setAttribute('aria-expanded', 'false');
+  setActiveLine(-1);
+}
+
+function chooseLine(line) {
+  if (selectedLine?.code !== line.code || selectedLine.transport !== line.transport) clearSearch();
+  selectedLine = line;
+  lineInput.value = line.code;
+  lineInput.setCustomValidity('');
+  closeLineOptions();
+}
+
+function handleLineKeys(event) {
+  if (event.isComposing) return;
+  if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+    event.preventDefault();
+    openLineOptions();
+    if (lineMatches.length === 0) return;
+    const last = lineMatches.length - 1;
+    let next = Math.min(activeLine + 1, last);
+    if (event.key === 'ArrowUp') next = activeLine < 0 ? last : Math.max(activeLine - 1, 0);
+    setActiveLine(next);
+  } else if (event.key === 'Escape' && !linePopup.hidden) {
+    event.preventDefault();
+    closeLineOptions();
+  } else if (event.key === 'Enter' && !linePopup.hidden) {
+    const query = lineInput.value.trim().toUpperCase();
+    const exact = selectedLine ? [] : lineMatches.filter(({ code }) => code.toUpperCase() === query);
+    const match = lineMatches[activeLine] ?? (exact.length === 1 ? exact[0] : null);
+    if (!match) return;
+    event.preventDefault();
+    chooseLine(match);
+  }
 }
 
 async function loadBusLines() {
   retryLines.hidden = true;
   const cached = repository.getCatalog('bus');
   busLines = linesForStops(cached.value?.stops);
-  busLineStatus = cached.value ? '' : 'Cargando líneas de autobús…';
+  lineStatus.textContent = cached.value ? '' : 'Cargando líneas de autobús…';
   renderLineOptions();
   const result = await loadCatalog('bus');
   busLines = linesForStops(result.value?.stops);
-  busLineStatus = result.value ? '' : 'Las líneas de autobús no están disponibles.';
+  lineStatus.textContent = result.value ? '' : 'Las líneas de autobús no están disponibles.';
   renderLineOptions();
   retryLines.hidden = Boolean(result.value);
 }
@@ -99,6 +162,7 @@ function clearSearch() {
 function setMode(mode) {
   const byName = mode === 'name';
   if (byName ? !nameForm.hidden : !numberForm.hidden) return;
+  closeLineOptions();
   clearSearch();
   nameMode.setAttribute('aria-pressed', String(byName));
   numberMode.setAttribute('aria-pressed', String(!byName));
@@ -141,8 +205,9 @@ function beginSearch() {
 
 async function searchByName(event) {
   event.preventDefault();
-  const [transport, line] = lineSelect.value.split(':');
-  if (!line) return;
+  if (!selectedLine) return;
+  const { transport, code: line } = selectedLine;
+  closeLineOptions();
   const query = element('stop-name').value;
   const version = beginSearch();
   const result = await loadCatalog(transport);
@@ -259,8 +324,28 @@ nameMode.addEventListener('click', () => setMode('name'));
 numberMode.addEventListener('click', () => setMode('number'));
 nameForm.addEventListener('submit', searchByName);
 numberForm.addEventListener('submit', searchByNumber);
-linePrefix.addEventListener('input', renderLineOptions);
-lineSelect.addEventListener('change', clearSearch);
+lineInput.addEventListener('focus', () => {
+  openLineOptions();
+  if (selectedLine) lineInput.select();
+});
+lineInput.addEventListener('click', openLineOptions);
+lineInput.addEventListener('blur', closeLineOptions);
+lineInput.addEventListener('keydown', handleLineKeys);
+lineInput.addEventListener('input', () => {
+  if (selectedLine) clearSearch();
+  selectedLine = null;
+  lineInput.setCustomValidity(lineInput.value.trim() ? 'Elige una línea de la lista.' : '');
+  if (linePopup.hidden) openLineOptions();
+  else renderLineOptions();
+  linePopup.scrollTop = 0;
+});
+lineOptions.addEventListener('mousedown', (event) => event.preventDefault());
+lineOptions.addEventListener('click', (event) => {
+  const option = event.target.closest('[role="option"]');
+  if (!option) return;
+  chooseLine(lineMatches[Number(option.dataset.index)]);
+  lineInput.blur();
+});
 element('stop-number').addEventListener('input', ({ target }) => target.setCustomValidity(''));
 retryLines.addEventListener('click', loadBusLines);
 refresh.addEventListener('click', loadArrivals);

@@ -28,14 +28,17 @@
 
         <form id="name-form" class="search-form">
           <div class="field">
-            <label for="line-prefix">Filtrar líneas</label>
-            <input id="line-prefix" type="search" placeholder="Empieza por (p. ej., 10)" autocomplete="off" aria-controls="line">
             <label for="line">Línea</label>
-            <select id="line" required>
-              <option value="">Selecciona una línea</option>
-              <optgroup id="bus-lines" label="Autobús"></optgroup>
-              <optgroup id="tram-lines" label="Tranvía"></optgroup>
-            </select>
+            <div class="line-combobox">
+              <input id="line" type="text" role="combobox" aria-autocomplete="list"
+                aria-expanded="false" aria-controls="line-options" autocomplete="off"
+                autocapitalize="off" spellcheck="false" placeholder="Selecciona o escribe una línea" required>
+              <span class="line-chevron" aria-hidden="true"></span>
+              <div id="line-popup" class="line-popup" hidden>
+                <ul id="line-options" role="listbox" aria-label="Líneas disponibles"></ul>
+                <p id="line-empty" role="status" hidden>Ninguna línea empieza por ese prefijo.</p>
+              </div>
+            </div>
             <p id="line-status" class="hint" role="status"></p>
             <button id="retry-lines" class="secondary" type="button" hidden>Reintentar cargar líneas de bus</button>
           </div>
