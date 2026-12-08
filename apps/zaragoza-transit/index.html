@@ -60,12 +60,17 @@
               <button type="button">TRA</button>
             </div>
           </div>
-          <div id="line-matches" class="line-matches" hidden>
+          <div id="line-matches" class="keypad-matches" hidden>
             <span id="line-matches-label" class="field-label">Líneas encontradas</span>
             <div id="line-options" class="line-keys line-options" role="group" aria-labelledby="line-matches-label"></div>
           </div>
           <p id="keypad-status" class="hint" role="status" hidden></p>
           <button id="retry-lines" class="secondary" type="button" hidden>Reintentar cargar líneas de bus</button>
+          <div id="post-matches" class="keypad-matches" role="group" aria-labelledby="post-matches-label" hidden>
+            <span id="post-matches-label" class="field-label">Postes</span>
+            <p id="post-status" class="hint" role="status"></p>
+            <ul id="post-list" class="stop-list"></ul>
+          </div>
         </div>
 
         <form id="address-form" class="search-form" hidden>

@@ -17,6 +17,9 @@ const keypadStatus = element('keypad-status');
 const lineMatches = element('line-matches');
 const lineOptions = element('line-options');
 const retryLines = element('retry-lines');
+const postMatches = element('post-matches');
+const postStatus = element('post-status');
+const postList = element('post-list');
 const results = element('results');
 const searchStatus = element('search-status');
 const resultsHeading = element('results-heading');
@@ -139,6 +142,9 @@ function clearSearch() {
   results.hidden = true;
   stopList.replaceChildren();
   searchStatus.textContent = '';
+  postMatches.hidden = true;
+  postList.replaceChildren();
+  postStatus.textContent = '';
 }
 
 function setMode(byKeypad) {
@@ -256,15 +262,18 @@ async function searchByAddress(event) {
 }
 
 async function searchByNumber(number) {
-  const version = beginSearch(`Poste ${number}`);
+  clearSearch();
+  const version = searchVersion;
+  postMatches.hidden = false;
+  postStatus.textContent = 'Buscando paradas…';
   const responses = await Promise.all(['bus', 'tram'].map(loadCatalog));
   if (version !== searchVersion) return;
   const matches = findStopsByNumber(responses.flatMap(({ value }) => value?.stops ?? []), number);
   const missing = responses.some(({ value }) => !value);
-  const message = missing
+  postList.replaceChildren(...matches.map((stop) => stopRow(stop)));
+  postStatus.textContent = missing
     ? 'Algún catálogo no está disponible. Puedes borrar el número y volver a introducirlo.'
     : matches.length === 0 ? 'No se encontró ninguna parada con ese número.' : '';
-  showStops(matches, null, message);
 }
 
 function renderArrivals(result, line) {

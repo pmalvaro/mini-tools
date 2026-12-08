@@ -140,12 +140,13 @@ button { color: inherit; }
   font-variant-numeric: tabular-nums;
 }
 #keypad { display: grid; gap: 6px; }
-.line-matches {
+.keypad-matches {
   display: grid;
   gap: 6px;
   padding-top: 10px;
   border-top: 1px solid var(--line);
 }
+.keypad-matches > :empty { display: none; }
 
 .line-keys { display: grid; gap: 6px; }
 .line-digits { grid-template-columns: repeat(5, minmax(0, 1fr)); }
