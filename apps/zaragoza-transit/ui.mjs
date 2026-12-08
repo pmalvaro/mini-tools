@@ -1,4 +1,6 @@
 import { repository } from './app.mjs';
+import { createArrivalPanel } from './arrival-panel.mjs';
+import { createArrivalWarning } from './arrival-warning.mjs';
 import { getLineColors } from './data/line-colors.mjs';
 import { filterStopsByStreet, findLinesByPrefix, findStopsByName, findStopsByNumber, linesForStops } from './data/search.mjs';
 import { createStorage } from './data/storage.mjs';
@@ -30,25 +32,35 @@ const favorites = element('favorites');
 const favoritesHeading = element('favorites-heading');
 const favoritesEmpty = element('favorites-empty');
 const favoriteList = element('favorite-list');
+const newGroup = element('new-group');
+const groupForm = element('group-form');
+const groupName = element('group-name');
+const groupOptions = element('group-options');
+const groupList = element('group-list');
+const groupStatus = element('group-status');
+const saveGroup = element('save-group');
 const favoriteToggle = element('toggle-favorite');
 const favoriteStar = element('favorite-star');
 const favoriteStatus = element('favorite-status');
 const detail = element('detail');
+const groupHeading = element('group-heading');
 const detailHeading = element('detail-heading');
-const detailStatus = element('detail-status');
+const detailMeta = element('detail-meta');
+const detailPanels = element('detail-panels');
+const arrivalPanel = element('arrival-panel');
 const refresh = element('refresh');
-const arrivals = element('arrivals');
-const notices = element('notices');
-const noticeList = element('notice-list');
+const warningElement = element('arrival-warning');
+const arrivalWarning = createArrivalWarning(warningElement);
 const catalogRequests = new Map();
 const storage = createStorage();
 const favoritesKey = 'favorites';
+const groupsKey = 'favorite-groups';
 
 let searchVersion = 0;
 let selected = null;
 let arrivalRequest = null;
 let arrivalTimer = null;
-let renderedArrivals = null;
+let panels = [];
 let busLines = [];
 let selectedLine = null;
 let keypadQuery = '';
@@ -137,6 +149,11 @@ function closeDetail() {
   clearInterval(arrivalTimer);
   arrivalRequest = null;
   selected = null;
+  panels = [];
+  arrivalWarning.reset();
+  groupHeading.append(refresh);
+  groupHeading.after(favoriteStatus, warningElement);
+  detailPanels.replaceChildren();
   detail.hidden = true;
   searchScreen.hidden = false;
 }
@@ -173,18 +190,27 @@ function stopMetadata(stop, line = null) {
   return [transport, number, route].filter(Boolean).join(' · ');
 }
 
-function stopRow(stop, line) {
+function stopInfo(name, metadata) {
+  const info = node('span', 'stop-info');
+  info.append(node('span', 'stop-name', name), node('span', 'stop-meta', metadata));
+  return info;
+}
+
+function listRow(name, metadata, open) {
   const row = node('li', '');
   const button = node('button', 'stop-result');
   button.type = 'button';
-  const info = node('span', 'stop-info');
-  info.append(node('span', 'stop-name', stop.name), node('span', 'stop-meta', stopMetadata(stop)));
   const arrow = node('span', 'stop-arrow', '›');
   arrow.setAttribute('aria-hidden', 'true');
-  button.append(info, arrow);
-  button.addEventListener('click', () => openDetail(stop, line, button));
+  button.append(stopInfo(name, metadata), arrow);
+  button.addEventListener('click', () => open(button));
   row.append(button);
   return row;
+}
+
+function stopRow(stop, line) {
+  return listRow(stop.name, stopMetadata(stop), (trigger) =>
+    openDetail(stop.name, [{ stop, line }], trigger));
 }
 
 function showStops(stops, line, message) {
@@ -209,6 +235,74 @@ function sameStop(first, second) {
   return first.transport === second.transport && first.id === second.id;
 }
 
+function stopKey(stop) {
+  return `${stop.transport}:${stop.id}`;
+}
+
+function validGroups(groups) {
+  return Array.isArray(groups) && groups.every((group) =>
+    typeof group?.name === 'string' && group.name.trim().length > 0 &&
+    validFavorites(group.stops) && group.stops.length >= 2 &&
+    new Set(group.stops.map(stopKey)).size === group.stops.length);
+}
+
+function readGroups() {
+  return storage.read(groupsKey, validGroups).value ?? [];
+}
+
+function renderGroups() {
+  groupList.replaceChildren(...readGroups().map(({ name, stops }) =>
+    listRow(name, `${stops.length} paradas`, (trigger) =>
+      openDetail(name, stops.map((stop) => ({ stop })), trigger))));
+}
+
+function selectedGroupKeys() {
+  return new Set(new FormData(groupForm).getAll('stop'));
+}
+
+function updateGroupSave() {
+  saveGroup.disabled = !groupName.value.trim() || selectedGroupKeys().size < 2;
+}
+
+function renderGroupOptions(saved) {
+  const checked = selectedGroupKeys();
+  groupOptions.replaceChildren(...saved.map((stop) => {
+    const option = node('label', 'stop-result group-option');
+    const checkbox = node('input', '');
+    checkbox.type = 'checkbox';
+    checkbox.name = 'stop';
+    checkbox.value = stopKey(stop);
+    checkbox.checked = checked.has(checkbox.value);
+    option.append(checkbox, stopInfo(stop.name, stopMetadata(stop)));
+    return option;
+  }));
+  updateGroupSave();
+}
+
+function showGroupForm(show) {
+  groupForm.hidden = !show;
+  groupList.hidden = show;
+  favoriteList.hidden = show;
+  newGroup.setAttribute('aria-expanded', String(show));
+  groupForm.reset();
+  groupStatus.textContent = '';
+  renderFavorites(readFavorites());
+  if (show) groupName.focus();
+}
+
+function createGroup(event) {
+  event.preventDefault();
+  const name = groupName.value.trim();
+  const keys = selectedGroupKeys();
+  const stops = readFavorites().filter((stop) => keys.delete(stopKey(stop)));
+  if (!name || stops.length < 2) return;
+  const error = storage.write(groupsKey, [{ name, stops }, ...readGroups()], validGroups);
+  showGroupForm(false);
+  renderGroups();
+  groupStatus.textContent = error ? 'El grupo solo se conserva mientras esta página siga abierta.' : '';
+  groupList.querySelector('button').focus();
+}
+
 function renderFavoriteToggle(saved, stop) {
   const isFavorite = saved.some((favorite) => sameStop(favorite, stop));
   favoriteToggle.setAttribute('aria-pressed', String(isFavorite));
@@ -217,8 +311,10 @@ function renderFavoriteToggle(saved, stop) {
 
 function renderFavorites(saved) {
   favoriteList.replaceChildren(...saved.map((stop) => stopRow(stop, null)));
-  favoritesEmpty.hidden = saved.length > 0;
-  if (selected) renderFavoriteToggle(saved, selected.stop);
+  favoritesEmpty.hidden = saved.length > 0 || !groupForm.hidden;
+  newGroup.hidden = new Set(saved.map(stopKey)).size < 2 && groupForm.hidden;
+  if (!groupForm.hidden) renderGroupOptions(saved);
+  if (selected?.stop) renderFavoriteToggle(saved, selected.stop);
 }
 
 function toggleFavorite() {
@@ -278,85 +374,54 @@ async function searchByNumber(number) {
     : matches.length === 0 ? 'No se encontró ninguna parada con ese número.' : '';
 }
 
-function renderArrivals(result, line) {
-  const freshness = result.value ? repository.assessSnapshot(result.value) : result.freshness;
-  const rows = (result.value?.arrivals ?? [])
-    .filter((arrival) => !line || arrival.line.toUpperCase() === line.toUpperCase())
-    .map((arrival) => ({ arrival, assessment: repository.assessArrival(arrival) }))
-    .filter(({ assessment }) => assessment.remainingMinutes !== null)
-    .sort((a, b) => a.arrival.estimatedAt.localeCompare(b.arrival.estimatedAt))
-    .map(({ arrival, assessment }) => [arrival.line, arrival.destination, assessment.remainingMinutes]);
-
-  const noticeSource = result.latestPartial ?? result.value;
-  const visibleNotices = noticeSource && repository.assessSnapshot(noticeSource) !== 'expired'
-    ? noticeSource.notices.map(({ text }) => text)
-    : [];
-
-  let message = 'Sin llegadas estimadas en este momento.';
-  if (freshness === 'stale' && rows.length) {
-    message = 'Estimación basada en datos de hace un minuto o más. Pulsa «Actualizar» para volver a consultar.';
-  } else if (rows.length && result.error) {
-    message = 'No se pudo actualizar. Se muestra la última estimación disponible.';
-  } else if (rows.length) {
-    message = 'Llegadas estimadas';
-  } else if (result.error || !result.value) {
-    message = 'No se pudieron consultar las llegadas. Puedes actualizar para volver a intentarlo.';
-  } else if (freshness === 'expired') {
-    message = 'La última estimación ha caducado. Actualiza para intentar obtener una nueva.';
-  } else if (freshness === 'stale') {
-    message = 'Los datos de llegadas tienen un minuto o más. Pulsa «Actualizar» para volver a consultar.';
-  }
-
-  const warning = Boolean(result.error) || ['stale', 'expired'].includes(freshness);
-  const signature = JSON.stringify([rows, visibleNotices, message, warning]);
-  if (renderedArrivals === signature) return;
-  renderedArrivals = signature;
-
-  arrivals.replaceChildren(...rows.map(([lineCode, destination, minutes]) => {
-    const row = node('li', 'arrival');
-    const main = node('div', 'arrival-main');
-    main.append(node('span', 'arrival-destination', destination));
-    row.append(node('span', 'line-label', lineCode), main, node('span', 'eta', `${minutes} min`));
-    return row;
-  }));
-  noticeList.replaceChildren(...visibleNotices.map((text) => node('li', '', text)));
-  notices.hidden = visibleNotices.length === 0;
-  detailStatus.classList.toggle('warning', warning);
-  if (detailStatus.textContent !== message) detailStatus.textContent = message;
-}
-
 async function loadArrivals() {
-  const { stop, line } = selected;
   arrivalRequest?.abort();
   clearInterval(arrivalTimer);
   const controller = new AbortController();
   arrivalRequest = controller;
   refresh.disabled = true;
-  renderedArrivals = null;
-  detailStatus.classList.remove('warning');
-  detailStatus.textContent = 'Consultando llegadas…';
-  const result = await repository.refreshStopSnapshot(stop.transport, stop.id, { signal: controller.signal });
-  if (arrivalRequest !== controller) return;
-  renderArrivals(result, line);
-  if (result.value) {
-    arrivalTimer = setInterval(() => {
-      if (!document.hidden) renderArrivals(result, line);
-    }, 1000);
-  }
-  refresh.disabled = false;
+  arrivalWarning.update();
+  const requests = panels.map((panel) => panel.refresh(controller.signal));
+  arrivalTimer = setInterval(() => {
+    if (document.hidden) return;
+    for (const panel of panels) panel.render();
+  }, 1000);
+  await Promise.all(requests);
+  if (!controller.signal.aborted) refresh.disabled = false;
 }
 
-function openDetail(stop, line, trigger) {
-  selected = { stop, line, trigger };
+function openDetail(name, stops, trigger) {
+  const single = stops.length === 1 ? stops[0] : null;
+  selected = { stop: single?.stop, trigger };
   searchScreen.hidden = true;
   detail.hidden = false;
-  detailHeading.textContent = stop.name;
+  groupHeading.hidden = Boolean(single);
   favoriteStatus.textContent = '';
-  renderFavoriteToggle(readFavorites(), stop);
-  element('detail-meta').textContent = stopMetadata(stop, line);
-  arrivals.replaceChildren();
-  notices.hidden = true;
-  detailHeading.focus();
+  favoriteToggle.hidden = !single;
+  if (single) renderFavoriteToggle(readFavorites(), single.stop);
+  detailHeading.textContent = name;
+  detailMeta.textContent = `${stops.length} paradas`;
+
+  panels = stops.map(({ stop, line }) => createArrivalPanel({
+    template: arrivalPanel,
+    repository,
+    stop,
+    line,
+    metadata: stopMetadata(stop, line),
+    grouped: !single,
+    onSource: arrivalWarning.setSource,
+  }));
+  detailPanels.replaceChildren(...panels.map(({ section }) => section));
+  if (single) {
+    const { header, heading } = panels[0];
+    header.append(refresh);
+    header.after(favoriteStatus, warningElement);
+    detail.setAttribute('aria-labelledby', heading.id);
+    heading.focus();
+  } else {
+    detail.setAttribute('aria-labelledby', detailHeading.id);
+    detailHeading.focus();
+  }
   void loadArrivals();
 }
 
@@ -387,6 +452,13 @@ element('reset-keypad').addEventListener('click', () => updateKeypad(''));
 retryLines.addEventListener('click', loadBusLines);
 refresh.addEventListener('click', loadArrivals);
 favoriteToggle.addEventListener('click', toggleFavorite);
+newGroup.addEventListener('click', () => showGroupForm(groupForm.hidden));
+element('cancel-group').addEventListener('click', () => {
+  showGroupForm(false);
+  (newGroup.hidden ? favoritesHeading : newGroup).focus();
+});
+groupForm.addEventListener('input', updateGroupSave);
+groupForm.addEventListener('submit', createGroup);
 element('back').addEventListener('click', () => {
   const trigger = selected.trigger;
   closeDetail();
@@ -398,7 +470,9 @@ element('back').addEventListener('click', () => {
 
 window.addEventListener('storage', ({ key }) => {
   if (key === null || key === `zaragoza-transit:${favoritesKey}`) renderFavorites(readFavorites());
+  if (key === null || key === `zaragoza-transit:${groupsKey}`) renderGroups();
 });
 
 renderFavorites(readFavorites());
+renderGroups();
 void loadBusLines();

@@ -1,11 +1,13 @@
 const scope = self.registration.scope;
 const cachePrefix = `mini-tools:${scope}:`;
-const cacheName = `${cachePrefix}v21`;
+const cacheName = `${cachePrefix}v23`;
 const files = [
   './',
   './index.html',
   './app.mjs',
   './ui.mjs',
+  './arrival-panel.mjs',
+  './arrival-warning.mjs',
   './styles.css',
   './manifest.webmanifest',
   './icons/icon-180.png',

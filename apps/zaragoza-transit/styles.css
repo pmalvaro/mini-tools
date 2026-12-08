@@ -276,6 +276,24 @@ button { color: inherit; }
 .stop-list, .arrivals, .notices ul { list-style: none; padding: 0; margin: 0; }
 .stop-list { display: grid; gap: 8px; }
 .results .stop-list:not(:empty) { margin-top: 12px; }
+#group-list:not(:empty) { margin-bottom: 12px; }
+#group-status:empty { margin: 0; }
+#group-form { display: grid; gap: 12px; }
+#group-form fieldset { min-width: 0; margin: 0; padding: 0; border: 0; }
+#group-form legend { padding: 0; margin-bottom: 6px; font-size: .88rem; font-weight: 650; }
+.group-option { justify-content: flex-start; }
+.group-option input { width: 20px; height: 20px; flex: 0 0 auto; accent-color: var(--teal); }
+.group-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+#save-group:disabled { opacity: .65; cursor: default; }
+.arrival-panel h3 { margin: 0; font-size: 1rem; }
+.arrival-panel .stop-meta { margin: 4px 0 0; }
+.arrival-panel .section-heading { margin-bottom: 0; }
+.arrival-panel .section-heading:has(#refresh) { margin-bottom: 11px; }
+#arrival-warning:empty { margin: 0; padding: 0; }
+#arrival-warning:not(:empty) { margin-bottom: 12px; }
+.arrival-panel + .arrival-panel { margin-top: 20px; padding-top: 16px; border-top: 1px solid var(--line); }
+.detail .section-heading > div { min-width: 0; overflow-wrap: anywhere; }
+.stop-name { overflow-wrap: anywhere; }
 
 .stop-result {
   display: flex;

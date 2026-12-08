@@ -77,7 +77,26 @@
       </section>
 
       <section id="favorites" class="favorites" aria-labelledby="favorites-heading" hidden>
-        <div class="section-heading"><h2 id="favorites-heading" tabindex="-1">Favoritos</h2></div>
+        <div class="section-heading">
+          <h2 id="favorites-heading" tabindex="-1">Favoritos</h2>
+          <button id="new-group" class="secondary" type="button" aria-controls="group-form" aria-expanded="false" hidden>Crear grupo</button>
+        </div>
+        <form id="group-form" hidden>
+          <div class="field">
+            <label for="group-name">Nombre del grupo</label>
+            <input id="group-name" name="name" type="text" maxlength="60" required>
+          </div>
+          <fieldset>
+            <legend>Selecciona al menos dos paradas</legend>
+            <div id="group-options" class="stop-list"></div>
+          </fieldset>
+          <div class="group-actions">
+            <button id="save-group" class="primary" type="submit" disabled>Guardar grupo</button>
+            <button id="cancel-group" class="secondary" type="button">Cancelar</button>
+          </div>
+        </form>
+        <p id="group-status" class="status" role="status"></p>
+        <ul id="group-list" class="stop-list" aria-label="Grupos de paradas"></ul>
         <ul id="favorite-list" class="stop-list"></ul>
         <p id="favorites-empty" class="status">Toca la estrella en el detalle de una parada para añadirla.</p>
       </section>
@@ -106,7 +125,7 @@
           <span id="favorite-star" aria-hidden="true">☆</span>
         </button>
       </div>
-      <div class="section-heading">
+      <div id="group-heading" class="section-heading">
         <div>
           <h2 id="detail-heading" tabindex="-1"></h2>
           <p id="detail-meta" class="stop-meta"></p>
@@ -114,13 +133,22 @@
         <button id="refresh" class="secondary" type="button">Actualizar</button>
       </div>
       <p id="favorite-status" class="status" role="status"></p>
-      <p id="detail-status" class="status" role="status"></p>
-      <ul id="arrivals" class="arrivals" aria-label="Llegadas estimadas"></ul>
-      <section id="notices" class="notices" aria-label="Avisos" hidden>
-        <h3>Avisos</h3>
-        <ul id="notice-list"></ul>
-      </section>
+      <p id="arrival-warning" class="status warning" role="status"></p>
+      <div id="detail-panels"></div>
     </section>
+    <template id="arrival-panel">
+      <section class="arrival-panel">
+        <div class="section-heading">
+          <div class="arrival-stop"></div>
+        </div>
+        <p class="status" role="status"></p>
+        <ul class="arrivals" aria-label="Llegadas estimadas"></ul>
+        <section class="notices" aria-label="Avisos" hidden>
+          <p class="stop-name">Avisos</p>
+          <ul></ul>
+        </section>
+      </section>
+    </template>
     <noscript>Activa JavaScript para buscar paradas.</noscript>
   </main>
 </body>
