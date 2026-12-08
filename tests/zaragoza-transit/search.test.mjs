@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { describeStop, filterLinesByPrefix, findStopsByName, findStopsByNumber, linesForStops } from '../../apps/zaragoza-transit/data/search.mjs';
+import { describeStop, filterLinesByPrefix, findLinesByPrefix, findStopsByName, findStopsByNumber, linesForStops } from '../../apps/zaragoza-transit/data/search.mjs';
 
 const stops = [
   { transport: 'bus', id: 'tuZsa-688', title: '(688) P. Reyes De Aragón N.º 24 Líneas: 58, 28, N1' },
@@ -31,6 +31,22 @@ test('line filtering matches only the beginning of a code', () => {
   assert.deepEqual(filterLinesByPrefix(lines, ' l '), ['L1']);
   assert.deepEqual(filterLinesByPrefix(lines, ''), lines);
   assert.deepEqual(filterLinesByPrefix(lines, '999'), []);
+});
+
+test('TRA in the bus stop catalog is an alias for tram line L1', () => {
+  const busLines = linesForStops([
+    ...stops,
+    { transport: 'bus', id: 'tuzsa-11', title: '(11) Plaza Aragón Líneas: TRA' },
+  ]);
+  assert.ok(!busLines.includes('TRA'));
+  const tram = [{ code: 'L1', transport: 'tram' }];
+  assert.deepEqual(findLinesByPrefix(busLines, 'TRA'), tram);
+  assert.deepEqual(findLinesByPrefix(busLines, 'L'), tram);
+  assert.deepEqual(findLinesByPrefix(busLines, 'L1'), tram);
+  assert.deepEqual(findLinesByPrefix(busLines, '5'), [
+    { code: '58', transport: 'bus' },
+    { code: '501', transport: 'bus' },
+  ]);
 });
 
 test('findStopsByName supports accent-insensitive token matching, exact line membership and blank queries', () => {

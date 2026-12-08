@@ -1,6 +1,6 @@
 const scope = self.registration.scope;
 const cachePrefix = `mini-tools:${scope}:`;
-const cacheName = `${cachePrefix}v9`;
+const cacheName = `${cachePrefix}v16`;
 const files = [
   './',
   './index.html',
@@ -17,6 +17,7 @@ const files = [
   './data/tram.mjs',
   './data/model.mjs',
   './data/freshness.mjs',
+  './data/line-colors.mjs',
   './data/storage.mjs',
   './data/repository.mjs',
   './data/refresh.mjs',

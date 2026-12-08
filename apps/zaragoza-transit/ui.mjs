@@ -1,21 +1,33 @@
 import { repository } from './app.mjs';
-import { filterLinesByPrefix, findStopsByName, findStopsByNumber, linesForStops } from './data/search.mjs';
+import { getLineColors } from './data/line-colors.mjs';
+import { findLinesByPrefix, findStopsByName, findStopsByNumber, linesForStops } from './data/search.mjs';
+import { createStorage } from './data/storage.mjs';
 
 const element = (id) => document.getElementById(id);
 const searchScreen = element('search-screen');
-const nameMode = element('name-mode');
-const numberMode = element('number-mode');
-const nameForm = element('name-form');
-const numberForm = element('number-form');
-const lineInput = element('line');
-const linePopup = element('line-popup');
+const searchCard = element('search-card');
+const showSearch = element('show-search');
+const keypadMode = element('keypad-mode');
+const addressMode = element('address-mode');
+const keypadPanel = element('keypad-panel');
+const addressForm = element('address-form');
+const keypad = element('keypad');
+const keypadOutput = element('keypad-query');
+const keypadStatus = element('keypad-status');
+const lineMatches = element('line-matches');
 const lineOptions = element('line-options');
-const lineEmpty = element('line-empty');
-const lineStatus = element('line-status');
 const retryLines = element('retry-lines');
 const results = element('results');
 const searchStatus = element('search-status');
+const resultsHeading = element('results-heading');
 const stopList = element('stop-list');
+const favorites = element('favorites');
+const favoritesHeading = element('favorites-heading');
+const favoritesEmpty = element('favorites-empty');
+const favoriteList = element('favorite-list');
+const favoriteToggle = element('toggle-favorite');
+const favoriteStar = element('favorite-star');
+const favoriteStatus = element('favorite-status');
 const detail = element('detail');
 const detailHeading = element('detail-heading');
 const detailStatus = element('detail-status');
@@ -24,6 +36,8 @@ const arrivals = element('arrivals');
 const notices = element('notices');
 const noticeList = element('notice-list');
 const catalogRequests = new Map();
+const storage = createStorage();
+const favoritesKey = 'favorites';
 
 let searchVersion = 0;
 let selected = null;
@@ -32,8 +46,8 @@ let arrivalTimer = null;
 let renderedArrivals = null;
 let busLines = [];
 let selectedLine = null;
-let lineMatches = [];
-let activeLine = -1;
+let keypadQuery = '';
+let busCatalogMessage = '';
 
 function node(tag, className, text) {
   const child = document.createElement(tag);
@@ -52,94 +66,62 @@ function loadCatalog(transport) {
 }
 
 function renderLineOptions() {
-  if (linePopup.hidden) return;
-  const prefix = selectedLine ? '' : lineInput.value;
-  lineMatches = [
-    ...filterLinesByPrefix(busLines, prefix).map((code) => ({ code, transport: 'bus' })),
-    ...filterLinesByPrefix(['L1'], prefix).map((code) => ({ code, transport: 'tram' })),
-  ];
-  lineOptions.replaceChildren(...lineMatches.map(({ code, transport }, index) => {
-    const option = node('li', 'line-option');
-    option.id = `line-option-${index}`;
-    option.dataset.index = String(index);
-    option.setAttribute('role', 'option');
-    option.setAttribute('aria-selected', 'false');
-    option.append(node('span', 'line-code', code), node('span', 'line-transport', transport === 'bus' ? 'Autobús' : 'Tranvía'));
+  const matches = findLinesByPrefix(busLines, keypadQuery);
+
+  lineOptions.replaceChildren(...matches.map((line) => {
+    const option = node('button', '', line.code);
+    option.type = 'button';
+    const colors = getLineColors(line.code);
+    if (colors) {
+      option.style.setProperty('--line-button-bg', colors.background);
+      option.style.setProperty('--line-button-ink', colors.foreground);
+    }
+    option.setAttribute('aria-label', line.transport === 'bus' ? `Autobús ${line.code}` : `Tranvía ${line.code}`);
+    option.setAttribute('aria-pressed', String(selectedLine?.code === line.code && selectedLine.transport === line.transport));
+    option.addEventListener('click', () => {
+      lineOptions.querySelector('[aria-pressed="true"]')?.setAttribute('aria-pressed', 'false');
+      option.setAttribute('aria-pressed', 'true');
+      selectedLine = line;
+      void searchLineStops(line);
+    });
     return option;
   }));
-  setActiveLine(-1);
-  lineEmpty.hidden = lineMatches.length > 0;
+  lineMatches.hidden = matches.length === 0;
+  renderKeypadStatus();
 }
 
-function setActiveLine(index) {
-  lineOptions.children[activeLine]?.setAttribute('aria-selected', 'false');
-  activeLine = index;
-  const option = lineOptions.children[index];
-  if (option) {
-    option.setAttribute('aria-selected', 'true');
-    lineInput.setAttribute('aria-activedescendant', option.id);
-    option.scrollIntoView({ block: 'nearest' });
-  } else {
-    lineInput.removeAttribute('aria-activedescendant');
-  }
-}
-
-function openLineOptions() {
-  if (!linePopup.hidden) return;
-  linePopup.hidden = false;
-  lineInput.setAttribute('aria-expanded', 'true');
-  renderLineOptions();
-  linePopup.scrollTop = 0;
-}
-
-function closeLineOptions() {
-  linePopup.hidden = true;
-  lineInput.setAttribute('aria-expanded', 'false');
-  setActiveLine(-1);
-}
-
-function chooseLine(line) {
-  if (selectedLine?.code !== line.code || selectedLine.transport !== line.transport) clearSearch();
-  selectedLine = line;
-  lineInput.value = line.code;
-  lineInput.setCustomValidity('');
-  closeLineOptions();
-}
-
-function handleLineKeys(event) {
-  if (event.isComposing) return;
-  if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
-    event.preventDefault();
-    openLineOptions();
-    if (lineMatches.length === 0) return;
-    const last = lineMatches.length - 1;
-    let next = Math.min(activeLine + 1, last);
-    if (event.key === 'ArrowUp') next = activeLine < 0 ? last : Math.max(activeLine - 1, 0);
-    setActiveLine(next);
-  } else if (event.key === 'Escape' && !linePopup.hidden) {
-    event.preventDefault();
-    closeLineOptions();
-  } else if (event.key === 'Enter' && !linePopup.hidden) {
-    const query = lineInput.value.trim().toUpperCase();
-    const exact = selectedLine ? [] : lineMatches.filter(({ code }) => code.toUpperCase() === query);
-    const match = lineMatches[activeLine] ?? (exact.length === 1 ? exact[0] : null);
-    if (!match) return;
-    event.preventDefault();
-    chooseLine(match);
-  }
+function renderKeypadStatus() {
+  const noMatches = keypadQuery && !/^\d+$/.test(keypadQuery) && lineMatches.hidden;
+  keypadStatus.textContent = busCatalogMessage || (noMatches ? 'Ninguna línea coincide.' : '');
+  keypadStatus.hidden = !keypadStatus.textContent;
 }
 
 async function loadBusLines() {
   retryLines.hidden = true;
   const cached = repository.getCatalog('bus');
   busLines = linesForStops(cached.value?.stops);
-  lineStatus.textContent = cached.value ? '' : 'Cargando líneas de autobús…';
+  busCatalogMessage = cached.value ? '' : 'Cargando líneas de autobús…';
   renderLineOptions();
+
   const result = await loadCatalog('bus');
-  busLines = linesForStops(result.value?.stops);
-  lineStatus.textContent = result.value ? '' : 'Las líneas de autobús no están disponibles.';
-  renderLineOptions();
+  const updatedLines = linesForStops(result.value?.stops);
+  busCatalogMessage = result.value ? '' : 'Las líneas de autobús no están disponibles.';
   retryLines.hidden = Boolean(result.value);
+  if (updatedLines.join() !== busLines.join()) {
+    busLines = updatedLines;
+    renderLineOptions();
+  } else {
+    renderKeypadStatus();
+  }
+}
+
+function updateKeypad(query) {
+  keypadQuery = query;
+  keypadOutput.value = query || '—';
+  selectedLine = null;
+  renderLineOptions();
+  if (/^\d+$/.test(query)) void searchByNumber(query);
+  else clearSearch();
 }
 
 function closeDetail() {
@@ -159,15 +141,15 @@ function clearSearch() {
   searchStatus.textContent = '';
 }
 
-function setMode(mode) {
-  const byName = mode === 'name';
-  if (byName ? !nameForm.hidden : !numberForm.hidden) return;
-  closeLineOptions();
+function setMode(byKeypad) {
+  if (byKeypad === !keypadPanel.hidden) return;
   clearSearch();
-  nameMode.setAttribute('aria-pressed', String(byName));
-  numberMode.setAttribute('aria-pressed', String(!byName));
-  nameForm.hidden = !byName;
-  numberForm.hidden = byName;
+  keypadMode.setAttribute('aria-pressed', String(byKeypad));
+  addressMode.setAttribute('aria-pressed', String(!byKeypad));
+  keypadPanel.hidden = !byKeypad;
+  addressForm.hidden = byKeypad;
+  if (byKeypad && selectedLine) void searchLineStops(selectedLine);
+  else if (byKeypad && /^\d+$/.test(keypadQuery)) void searchByNumber(keypadQuery);
 }
 
 function stopMetadata(stop, line = null) {
@@ -177,65 +159,110 @@ function stopMetadata(stop, line = null) {
   return [transport, number, route].filter(Boolean).join(' · ');
 }
 
+function stopRow(stop, line) {
+  const row = node('li', '');
+  const button = node('button', 'stop-result');
+  button.type = 'button';
+  const info = node('span', 'stop-info');
+  info.append(node('span', 'stop-name', stop.name), node('span', 'stop-meta', stopMetadata(stop)));
+  const arrow = node('span', 'stop-arrow', '›');
+  arrow.setAttribute('aria-hidden', 'true');
+  button.append(info, arrow);
+  button.addEventListener('click', () => openDetail(stop, line, button));
+  row.append(button);
+  return row;
+}
+
 function showStops(stops, line, message) {
-  const items = stops.map((stop) => {
-    const row = node('li', '');
-    const button = node('button', 'stop-result');
-    button.type = 'button';
-    const info = node('span', 'stop-info');
-    info.append(node('span', 'stop-name', stop.name), node('span', 'stop-meta', stopMetadata(stop)));
-    const arrow = node('span', 'stop-arrow', '›');
-    arrow.setAttribute('aria-hidden', 'true');
-    button.append(info, arrow);
-    button.addEventListener('click', () => openDetail(stop, line, button));
-    row.append(button);
-    return row;
-  });
-  stopList.replaceChildren(...items);
+  stopList.replaceChildren(...stops.map((stop) => stopRow(stop, line)));
   const count = stops.length === 1 ? '1 parada' : `${stops.length} paradas`;
   searchStatus.textContent = [stops.length ? count : '', message].filter(Boolean).join('. ');
 }
 
-function beginSearch() {
+function validFavorites(stops) {
+  return Array.isArray(stops) && stops.every((stop) =>
+    (stop?.transport === 'bus' || stop?.transport === 'tram') &&
+    typeof stop.id === 'string' && stop.id.length > 0 &&
+    typeof stop.name === 'string' && stop.name.length > 0 &&
+    (stop.number === null || typeof stop.number === 'string'));
+}
+
+function readFavorites() {
+  return storage.read(favoritesKey, validFavorites).value ?? [];
+}
+
+function sameStop(first, second) {
+  return first.transport === second.transport && first.id === second.id;
+}
+
+function renderFavoriteToggle(saved, stop) {
+  const isFavorite = saved.some((favorite) => sameStop(favorite, stop));
+  favoriteToggle.setAttribute('aria-pressed', String(isFavorite));
+  favoriteStar.textContent = isFavorite ? '★' : '☆';
+}
+
+function renderFavorites(saved) {
+  favoriteList.replaceChildren(...saved.map((stop) => stopRow(stop, null)));
+  favorites.hidden = saved.length === 0;
+  favoritesEmpty.hidden = saved.length > 0;
+  if (selected) renderFavoriteToggle(saved, selected.stop);
+}
+
+function toggleFavorite() {
+  const { id, transport, name, number } = selected.stop;
+  const stop = { id, transport, name, number };
+  const saved = readFavorites();
+  const index = saved.findIndex((favorite) => sameStop(favorite, stop));
+  if (index === -1) saved.push(stop);
+  else saved.splice(index, 1);
+  const error = storage.write(favoritesKey, saved, validFavorites);
+  favoriteStatus.textContent = error ? 'El cambio solo se conserva mientras esta página siga abierta.' : '';
+  renderFavorites(saved);
+}
+
+function beginSearch(heading) {
   clearSearch();
+  resultsHeading.textContent = heading;
   results.hidden = false;
   searchStatus.textContent = 'Buscando paradas…';
   return searchVersion;
 }
 
-async function searchByName(event) {
-  event.preventDefault();
-  if (!selectedLine) return;
-  const { transport, code: line } = selectedLine;
-  closeLineOptions();
-  const query = element('stop-name').value;
-  const version = beginSearch();
+async function searchLineStops({ transport, code }) {
+  const version = beginSearch(`Paradas de la línea ${code}`);
   const result = await loadCatalog(transport);
   if (version !== searchVersion) return;
-  const matches = findStopsByName(result.value?.stops ?? [], transport, line, query);
+  const matches = findStopsByName(result.value?.stops ?? [], transport, code, '');
   const message = !result.value
-    ? 'No se pudo cargar el catálogo. Vuelve a intentarlo.'
-    : matches.length === 0 ? 'Ninguna parada coincide con el nombre en esta línea.' : '';
-  showStops(matches, line, message);
+    ? 'No se pudo cargar el catálogo. Vuelve a tocar la línea para reintentar.'
+    : matches.length === 0 ? 'No se encontraron paradas para esta línea.' : '';
+  showStops(matches, code, message);
 }
 
-async function searchByNumber(event) {
+async function searchByAddress(event) {
   event.preventDefault();
-  const input = element('stop-number');
-  const number = input.value.trim();
-  if (!/^(?:(?:tuzsa|rural)-)?[0-9]+$/i.test(number)) {
-    input.setCustomValidity('Introduce un número de poste válido.');
-    input.reportValidity();
-    return;
-  }
-  const version = beginSearch();
-  const transports = /^(?:tuzsa|rural)-/i.test(number) ? ['bus'] : ['bus', 'tram'];
+  const query = element('stop-name').value.trim();
+  if (!query) return;
+  const version = beginSearch('Paradas');
+  const transports = ['bus', 'tram'];
   const responses = await Promise.all(transports.map(loadCatalog));
+  if (version !== searchVersion) return;
+  const matches = responses.flatMap(({ value }, index) =>
+    findStopsByName(value?.stops ?? [], transports[index], null, query));
+  const message = responses.some(({ value }) => !value)
+    ? 'Algún catálogo no está disponible. Puedes volver a buscar.'
+    : matches.length === 0 ? 'Ningún nombre de parada coincide con la búsqueda.' : '';
+  showStops(matches, null, message);
+}
+
+async function searchByNumber(number) {
+  const version = beginSearch(`Poste ${number}`);
+  const responses = await Promise.all(['bus', 'tram'].map(loadCatalog));
   if (version !== searchVersion) return;
   const matches = findStopsByNumber(responses.flatMap(({ value }) => value?.stops ?? []), number);
   const missing = responses.some(({ value }) => !value);
   const message = missing
-    ? 'Algún catálogo no está disponible. Puedes volver a buscar.'
+    ? 'Algún catálogo no está disponible. Puedes borrar el número y volver a introducirlo.'
     : matches.length === 0 ? 'No se encontró ninguna parada con ese número.' : '';
   showStops(matches, null, message);
 }
@@ -313,6 +340,8 @@ function openDetail(stop, line, trigger) {
   searchScreen.hidden = true;
   detail.hidden = false;
   detailHeading.textContent = stop.name;
+  favoriteStatus.textContent = '';
+  renderFavoriteToggle(readFavorites(), stop);
   element('detail-meta').textContent = stopMetadata(stop, line);
   arrivals.replaceChildren();
   notices.hidden = true;
@@ -320,39 +349,45 @@ function openDetail(stop, line, trigger) {
   void loadArrivals();
 }
 
-nameMode.addEventListener('click', () => setMode('name'));
-numberMode.addEventListener('click', () => setMode('number'));
-nameForm.addEventListener('submit', searchByName);
-numberForm.addEventListener('submit', searchByNumber);
-lineInput.addEventListener('focus', () => {
-  openLineOptions();
-  if (selectedLine) lineInput.select();
+new IntersectionObserver(([entry]) => {
+  showSearch.hidden = entry.isIntersecting || entry.boundingClientRect.bottom > 0;
+}).observe(searchCard);
+
+showSearch.addEventListener('click', () => {
+  searchCard.scrollIntoView({ block: 'start' });
+  (keypadPanel.hidden ? addressMode : keypadMode).focus({ preventScroll: true });
 });
-lineInput.addEventListener('click', openLineOptions);
-lineInput.addEventListener('blur', closeLineOptions);
-lineInput.addEventListener('keydown', handleLineKeys);
-lineInput.addEventListener('input', () => {
-  if (selectedLine) clearSearch();
-  selectedLine = null;
-  lineInput.setCustomValidity(lineInput.value.trim() ? 'Elige una línea de la lista.' : '');
-  if (linePopup.hidden) openLineOptions();
-  else renderLineOptions();
-  linePopup.scrollTop = 0;
+element('show-favorites').addEventListener('click', () => {
+  closeDetail();
+  favorites.hidden = false;
+  favorites.scrollIntoView({ block: 'start' });
+  favoritesHeading.focus({ preventScroll: true });
 });
-lineOptions.addEventListener('mousedown', (event) => event.preventDefault());
-lineOptions.addEventListener('click', (event) => {
-  const option = event.target.closest('[role="option"]');
-  if (!option) return;
-  chooseLine(lineMatches[Number(option.dataset.index)]);
-  lineInput.blur();
+keypadMode.addEventListener('click', () => setMode(true));
+addressMode.addEventListener('click', () => setMode(false));
+addressForm.addEventListener('submit', searchByAddress);
+keypad.addEventListener('click', (event) => {
+  const button = event.target.closest('button');
+  if (!button) return;
+  const key = button.textContent;
+  updateKeypad(/^\d$/.test(key) ? keypadQuery + key : key);
 });
-element('stop-number').addEventListener('input', ({ target }) => target.setCustomValidity(''));
+element('reset-keypad').addEventListener('click', () => updateKeypad(''));
 retryLines.addEventListener('click', loadBusLines);
 refresh.addEventListener('click', loadArrivals);
+favoriteToggle.addEventListener('click', toggleFavorite);
 element('back').addEventListener('click', () => {
   const trigger = selected.trigger;
   closeDetail();
-  trigger.focus();
+  const focusTarget = trigger.isConnected
+    ? trigger
+    : favoriteList.querySelector('button') ?? (keypadPanel.hidden ? addressMode : keypadMode);
+  focusTarget.focus();
 });
 
+window.addEventListener('storage', ({ key }) => {
+  if (key === null || key === `zaragoza-transit:${favoritesKey}`) renderFavorites(readFavorites());
+});
+
+renderFavorites(readFavorites());
 void loadBusLines();

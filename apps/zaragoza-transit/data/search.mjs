@@ -1,4 +1,6 @@
 const collator = new Intl.Collator('es', { numeric: true, sensitivity: 'base' });
+const tramLineCode = 'L1';
+const tramCatalogAlias = 'TRA';
 
 function normalized(value) {
   return String(value ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLocaleLowerCase('es');
@@ -35,7 +37,7 @@ export function describeStop(stop) {
     .replace(/^\s*\(\d+\)\s*/, '')
     .replace(/\s+L[ií]neas?\s*:\s*.*$/iu, '')
     .trim() || stop.id;
-  const lines = stop.transport === 'tram' ? ['L1'] : extractedLines(title);
+  const lines = stop.transport === 'tram' ? [tramLineCode] : extractedLines(title);
   return { ...stop, name, number: parsedNumber(stop), lines };
 }
 
@@ -43,7 +45,9 @@ export function linesForStops(stops) {
   const lines = new Set();
   for (const stop of stops ?? []) {
     if (stop.transport !== 'bus') continue;
-    for (const line of describeStop(stop).lines) lines.add(line);
+    for (const line of describeStop(stop).lines) {
+      if (line.toUpperCase() !== tramCatalogAlias) lines.add(line);
+    }
   }
   return [...lines].sort(compareText);
 }
@@ -51,6 +55,16 @@ export function linesForStops(stops) {
 export function filterLinesByPrefix(lines, query) {
   const prefix = query.trim().toUpperCase();
   return lines.filter((line) => line.toUpperCase().startsWith(prefix));
+}
+
+export function findLinesByPrefix(busLines, query) {
+  const prefix = query.trim().toUpperCase();
+  if (!prefix) return [];
+  const matches = filterLinesByPrefix(busLines, prefix).map((code) => ({ code, transport: 'bus' }));
+  if (tramLineCode.startsWith(prefix) || tramCatalogAlias.startsWith(prefix)) {
+    matches.push({ code: tramLineCode, transport: 'tram' });
+  }
+  return matches;
 }
 
 export function findStopsByName(stops, transport, line, query) {

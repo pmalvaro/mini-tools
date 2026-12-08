@@ -17,45 +17,70 @@
     <header class="masthead">
       <img src="./icons/icon-192.png" alt="" width="48" height="48">
       <h1>Zaragoza Transit</h1>
+      <button id="show-favorites" class="secondary favorite-button favorite-shortcut" type="button"
+        aria-label="Ir a favoritos" aria-controls="favorites">
+        <span aria-hidden="true">★</span>
+      </button>
     </header>
 
     <div id="search-screen">
-      <section class="search-card" aria-label="Buscar paradas">
+      <section id="search-card" class="search-card" aria-label="Buscar paradas">
         <div class="mode-switch" role="group" aria-label="Tipo de búsqueda">
-          <button id="name-mode" type="button" aria-pressed="true" aria-controls="name-form">Por nombre</button>
-          <button id="number-mode" type="button" aria-pressed="false" aria-controls="number-form">Por número de poste</button>
+          <button id="keypad-mode" type="button" aria-pressed="true" aria-controls="keypad-panel">Línea o poste</button>
+          <button id="address-mode" type="button" aria-pressed="false" aria-controls="address-form">Por dirección</button>
         </div>
 
-        <form id="name-form" class="search-form">
-          <div class="field">
-            <label for="line">Línea</label>
-            <div class="line-combobox">
-              <input id="line" type="text" role="combobox" aria-autocomplete="list"
-                aria-expanded="false" aria-controls="line-options" autocomplete="off"
-                autocapitalize="off" spellcheck="false" placeholder="Selecciona o escribe una línea" required>
-              <span class="line-chevron" aria-hidden="true"></span>
-              <div id="line-popup" class="line-popup" hidden>
-                <ul id="line-options" role="listbox" aria-label="Líneas disponibles"></ul>
-                <p id="line-empty" role="status" hidden>Ninguna línea empieza por ese prefijo.</p>
-              </div>
+        <div id="keypad-panel" class="keypad-panel">
+          <div class="keypad-entry">
+            <div class="keypad-query">
+              <label id="keypad-label" for="keypad-query">Búsqueda</label>
+              <output id="keypad-query">—</output>
             </div>
-            <p id="line-status" class="hint" role="status"></p>
-            <button id="retry-lines" class="secondary" type="button" hidden>Reintentar cargar líneas de bus</button>
+            <button id="reset-keypad" class="secondary" type="button">Borrar</button>
           </div>
+          <div id="keypad" role="group" aria-labelledby="keypad-label">
+            <div class="line-keys line-digits">
+              <button type="button">0</button>
+              <button type="button">1</button>
+              <button type="button">2</button>
+              <button type="button">3</button>
+              <button type="button">4</button>
+              <button type="button">5</button>
+              <button type="button">6</button>
+              <button type="button">7</button>
+              <button type="button">8</button>
+              <button type="button">9</button>
+            </div>
+            <div class="line-keys line-letters">
+              <button type="button">C</button>
+              <button type="button">Ci</button>
+              <button type="button">N</button>
+              <button type="button">L</button>
+              <button type="button">ESP</button>
+              <button type="button">TRA</button>
+            </div>
+          </div>
+          <div id="line-matches" class="line-matches" hidden>
+            <span id="line-matches-label" class="field-label">Líneas encontradas</span>
+            <div id="line-options" class="line-keys line-options" role="group" aria-labelledby="line-matches-label"></div>
+          </div>
+          <p id="keypad-status" class="hint" role="status" hidden></p>
+          <button id="retry-lines" class="secondary" type="button" hidden>Reintentar cargar líneas de bus</button>
+        </div>
+
+        <form id="address-form" class="search-form" hidden>
           <div class="field">
-            <label for="stop-name">Nombre de la parada</label>
-            <input id="stop-name" type="search" placeholder="P. ej., Plaza de España" autocomplete="off">
+            <label for="stop-name">Calle o nombre de la parada</label>
+            <input id="stop-name" type="search" placeholder="P. ej., Plaza de España" autocomplete="off" required>
           </div>
           <div class="search-action"><button class="primary" type="submit">Buscar paradas</button></div>
         </form>
+      </section>
 
-        <form id="number-form" class="search-form" hidden>
-          <div class="field">
-            <label for="stop-number">Número de poste</label>
-            <input id="stop-number" type="search" inputmode="numeric" placeholder="P. ej., 401" autocomplete="off" required>
-          </div>
-          <div class="search-action"><button class="primary" type="submit">Buscar poste</button></div>
-        </form>
+      <section id="favorites" class="favorites" aria-labelledby="favorites-heading" hidden>
+        <div class="section-heading"><h2 id="favorites-heading" tabindex="-1">Favoritos</h2></div>
+        <ul id="favorite-list" class="stop-list"></ul>
+        <p id="favorites-empty" class="status">Toca la estrella en el detalle de una parada para añadirla.</p>
       </section>
 
       <section id="results" class="results" aria-labelledby="results-heading" hidden>
@@ -63,10 +88,20 @@
         <p id="search-status" class="status" role="status"></p>
         <ul id="stop-list" class="stop-list"></ul>
       </section>
+      <button id="show-search" class="show-search primary" type="button"
+        aria-label="Volver al buscador" aria-controls="search-card" hidden>
+        <span class="search-icon" aria-hidden="true"></span>
+      </button>
     </div>
 
     <section id="detail" class="detail" aria-labelledby="detail-heading" hidden>
-      <button id="back" class="secondary" type="button">Volver a las paradas</button>
+      <div class="detail-toolbar">
+        <button id="back" class="secondary" type="button">Volver a las paradas</button>
+        <button id="toggle-favorite" class="secondary favorite-button" type="button"
+          aria-label="Parada favorita" aria-pressed="false">
+          <span id="favorite-star" aria-hidden="true">☆</span>
+        </button>
+      </div>
       <div class="section-heading">
         <div>
           <h2 id="detail-heading" tabindex="-1"></h2>
@@ -74,6 +109,7 @@
         </div>
         <button id="refresh" class="secondary" type="button">Actualizar</button>
       </div>
+      <p id="favorite-status" class="status" role="status"></p>
       <p id="detail-status" class="status" role="status"></p>
       <ul id="arrivals" class="arrivals" aria-label="Llegadas estimadas"></ul>
       <section id="notices" class="notices" aria-label="Avisos" hidden>
