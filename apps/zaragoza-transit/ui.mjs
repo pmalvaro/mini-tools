@@ -438,9 +438,9 @@ async function searchLineStops({ transport, code }) {
     return;
   }
   lineStops = findStopsByName(result.value.stops, transport, code, '');
-  lineFilter.hidden = transport !== 'bus' || lineStops.length === 0;
+  lineFilter.hidden = lineStops.length === 0;
   if (lineFilter.hidden) {
-    showStops(lineStops, code, lineStops.length ? '' : 'No se encontraron paradas para esta línea.');
+    showStops(lineStops, code, 'No se encontraron paradas para esta línea.');
   } else {
     renderFilteredLineStops();
   }
@@ -448,7 +448,7 @@ async function searchLineStops({ transport, code }) {
 
 function renderFilteredLineStops() {
   const matches = filterStopsByStreet(lineStops, streetInput.value);
-  showStops(matches, selectedLine.code, matches.length ? '' : 'Ninguna parada de esta línea coincide con la calle.');
+  showStops(matches, selectedLine.code, matches.length ? '' : 'Ninguna parada de esta línea coincide con la búsqueda.');
 }
 
 async function searchByNumber(number) {
