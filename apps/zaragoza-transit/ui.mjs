@@ -381,6 +381,11 @@ keypad.addEventListener('click', (event) => {
   const key = button.textContent;
   updateKeypad(/^\d$/.test(key) ? keypadQuery + key : key);
 });
+element('backspace-keypad').addEventListener('click', () => {
+  if (!keypadQuery) return;
+  const previousQuery = /\d$/.test(keypadQuery) ? keypadQuery.slice(0, -1) : '';
+  updateKeypad(previousQuery);
+});
 element('reset-keypad').addEventListener('click', () => updateKeypad(''));
 retryLines.addEventListener('click', loadBusLines);
 refresh.addEventListener('click', loadArrivals);

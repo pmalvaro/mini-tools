@@ -36,7 +36,12 @@
               <label id="keypad-label" for="keypad-query">Búsqueda</label>
               <output id="keypad-query">—</output>
             </div>
-            <button id="reset-keypad" class="secondary" type="button">Borrar</button>
+            <div class="keypad-actions">
+              <button id="backspace-keypad" class="secondary" type="button" aria-label="Borrar última entrada">
+                <span aria-hidden="true">⌫</span>
+              </button>
+              <button id="reset-keypad" class="secondary" type="button">Reiniciar</button>
+            </div>
           </div>
           <div id="keypad" role="group" aria-labelledby="keypad-label">
             <div class="line-keys line-digits">

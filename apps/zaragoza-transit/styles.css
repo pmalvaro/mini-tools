@@ -139,6 +139,17 @@ button { color: inherit; }
   font-weight: 700;
   font-variant-numeric: tabular-nums;
 }
+.keypad-actions {
+  display: flex;
+  flex: 0 0 auto;
+  gap: 6px;
+}
+#backspace-keypad {
+  min-width: 44px;
+  min-height: 44px;
+  padding-inline: 8px;
+  font-size: 1.2rem;
+}
 #keypad { display: grid; gap: 6px; }
 .keypad-matches {
   display: grid;
