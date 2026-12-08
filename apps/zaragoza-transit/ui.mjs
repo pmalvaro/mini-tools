@@ -23,6 +23,7 @@ const postList = element('post-list');
 const results = element('results');
 const searchStatus = element('search-status');
 const resultsHeading = element('results-heading');
+const resultsCount = element('results-count');
 const stopList = element('stop-list');
 const favorites = element('favorites');
 const favoritesHeading = element('favorites-heading');
@@ -141,6 +142,7 @@ function clearSearch() {
   closeDetail();
   results.hidden = true;
   stopList.replaceChildren();
+  resultsCount.textContent = '';
   searchStatus.textContent = '';
   postMatches.hidden = true;
   postList.replaceChildren();
@@ -181,8 +183,8 @@ function stopRow(stop, line) {
 
 function showStops(stops, line, message) {
   stopList.replaceChildren(...stops.map((stop) => stopRow(stop, line)));
-  const count = stops.length === 1 ? '1 parada' : `${stops.length} paradas`;
-  searchStatus.textContent = [stops.length ? count : '', message].filter(Boolean).join('. ');
+  resultsCount.textContent = stops.length ? `${stops.length} ${stops.length === 1 ? 'parada' : 'paradas'}` : '';
+  searchStatus.textContent = message;
 }
 
 function validFavorites(stops) {
