@@ -67,16 +67,25 @@ export function findLinesByPrefix(busLines, query) {
   return matches;
 }
 
-export function findStopsByName(stops, transport, line, query) {
+function filterStopNames(stops, query) {
   const tokens = normalized(query).trim().split(/\s+/).filter(Boolean);
-  return (stops ?? []).map(describeStop)
+  return stops.filter((stop) => {
+    const name = normalized(stop.name);
+    return tokens.every((token) => name.includes(token));
+  });
+}
+
+export function findStopsByName(stops, transport, line, query) {
+  const candidates = (stops ?? []).map(describeStop)
     .filter((stop) => stop.transport === transport)
-    .filter((stop) => !line || stop.lines.some((candidate) => normalized(candidate) === normalized(line)))
-    .filter((stop) => {
-      const name = normalized(stop.name);
-      return tokens.every((token) => name.includes(token));
-    })
-    .sort(sortStops);
+    .filter((stop) => !line || stop.lines.some((candidate) => normalized(candidate) === normalized(line)));
+  return filterStopNames(candidates, query).sort(sortStops);
+}
+
+export function filterStopsByStreet(stops, query) {
+  const street = normalized(query).trim()
+    .replace(/^(?:(?:calle|avenida|av(?:da)?\.?|paseo|p\.|plaza|pza\.?)\s+|c\s*\/\s*)/, '');
+  return filterStopNames(stops, street);
 }
 
 export function findStopsByNumber(stops, query) {

@@ -1,6 +1,6 @@
 import { repository } from './app.mjs';
 import { getLineColors } from './data/line-colors.mjs';
-import { findLinesByPrefix, findStopsByName, findStopsByNumber, linesForStops } from './data/search.mjs';
+import { filterStopsByStreet, findLinesByPrefix, findStopsByName, findStopsByNumber, linesForStops } from './data/search.mjs';
 import { createStorage } from './data/storage.mjs';
 
 const element = (id) => document.getElementById(id);
@@ -8,9 +8,8 @@ const searchScreen = element('search-screen');
 const searchCard = element('search-card');
 const showSearch = element('show-search');
 const keypadMode = element('keypad-mode');
-const addressMode = element('address-mode');
+const favoritesMode = element('favorites-mode');
 const keypadPanel = element('keypad-panel');
-const addressForm = element('address-form');
 const keypad = element('keypad');
 const keypadOutput = element('keypad-query');
 const keypadStatus = element('keypad-status');
@@ -24,6 +23,8 @@ const results = element('results');
 const searchStatus = element('search-status');
 const resultsHeading = element('results-heading');
 const resultsCount = element('results-count');
+const lineFilter = element('line-filter');
+const streetInput = element('stop-street');
 const stopList = element('stop-list');
 const favorites = element('favorites');
 const favoritesHeading = element('favorites-heading');
@@ -52,6 +53,7 @@ let busLines = [];
 let selectedLine = null;
 let keypadQuery = '';
 let busCatalogMessage = '';
+let lineStops = [];
 
 function node(tag, className, text) {
   const child = document.createElement(tag);
@@ -83,6 +85,7 @@ function renderLineOptions() {
     option.setAttribute('aria-label', line.transport === 'bus' ? `Autobús ${line.code}` : `Tranvía ${line.code}`);
     option.setAttribute('aria-pressed', String(selectedLine?.code === line.code && selectedLine.transport === line.transport));
     option.addEventListener('click', () => {
+      if (selectedLine?.code !== line.code || selectedLine.transport !== line.transport) streetInput.value = '';
       lineOptions.querySelector('[aria-pressed="true"]')?.setAttribute('aria-pressed', 'false');
       option.setAttribute('aria-pressed', 'true');
       selectedLine = line;
@@ -123,6 +126,7 @@ function updateKeypad(query) {
   keypadQuery = query;
   keypadOutput.value = query || '—';
   selectedLine = null;
+  streetInput.value = '';
   renderLineOptions();
   if (/^\d+$/.test(query)) void searchByNumber(query);
   else clearSearch();
@@ -141,6 +145,8 @@ function clearSearch() {
   searchVersion += 1;
   closeDetail();
   results.hidden = true;
+  lineFilter.hidden = true;
+  lineStops = [];
   stopList.replaceChildren();
   resultsCount.textContent = '';
   searchStatus.textContent = '';
@@ -153,9 +159,9 @@ function setMode(byKeypad) {
   if (byKeypad === !keypadPanel.hidden) return;
   clearSearch();
   keypadMode.setAttribute('aria-pressed', String(byKeypad));
-  addressMode.setAttribute('aria-pressed', String(!byKeypad));
+  favoritesMode.setAttribute('aria-pressed', String(!byKeypad));
   keypadPanel.hidden = !byKeypad;
-  addressForm.hidden = byKeypad;
+  favorites.hidden = byKeypad;
   if (byKeypad && selectedLine) void searchLineStops(selectedLine);
   else if (byKeypad && /^\d+$/.test(keypadQuery)) void searchByNumber(keypadQuery);
 }
@@ -211,7 +217,6 @@ function renderFavoriteToggle(saved, stop) {
 
 function renderFavorites(saved) {
   favoriteList.replaceChildren(...saved.map((stop) => stopRow(stop, null)));
-  favorites.hidden = saved.length === 0;
   favoritesEmpty.hidden = saved.length > 0;
   if (selected) renderFavoriteToggle(saved, selected.stop);
 }
@@ -240,27 +245,22 @@ async function searchLineStops({ transport, code }) {
   const version = beginSearch(`Paradas de la línea ${code}`);
   const result = await loadCatalog(transport);
   if (version !== searchVersion) return;
-  const matches = findStopsByName(result.value?.stops ?? [], transport, code, '');
-  const message = !result.value
-    ? 'No se pudo cargar el catálogo. Vuelve a tocar la línea para reintentar.'
-    : matches.length === 0 ? 'No se encontraron paradas para esta línea.' : '';
-  showStops(matches, code, message);
+  if (!result.value) {
+    showStops([], code, 'No se pudo cargar el catálogo. Vuelve a tocar la línea para reintentar.');
+    return;
+  }
+  lineStops = findStopsByName(result.value.stops, transport, code, '');
+  lineFilter.hidden = transport !== 'bus' || lineStops.length === 0;
+  if (lineFilter.hidden) {
+    showStops(lineStops, code, lineStops.length ? '' : 'No se encontraron paradas para esta línea.');
+  } else {
+    renderFilteredLineStops();
+  }
 }
 
-async function searchByAddress(event) {
-  event.preventDefault();
-  const query = element('stop-name').value.trim();
-  if (!query) return;
-  const version = beginSearch('Paradas');
-  const transports = ['bus', 'tram'];
-  const responses = await Promise.all(transports.map(loadCatalog));
-  if (version !== searchVersion) return;
-  const matches = responses.flatMap(({ value }, index) =>
-    findStopsByName(value?.stops ?? [], transports[index], null, query));
-  const message = responses.some(({ value }) => !value)
-    ? 'Algún catálogo no está disponible. Puedes volver a buscar.'
-    : matches.length === 0 ? 'Ningún nombre de parada coincide con la búsqueda.' : '';
-  showStops(matches, null, message);
+function renderFilteredLineStops() {
+  const matches = filterStopsByStreet(lineStops, streetInput.value);
+  showStops(matches, selectedLine.code, matches.length ? '' : 'Ninguna parada de esta línea coincide con la calle.');
 }
 
 async function searchByNumber(number) {
@@ -365,18 +365,13 @@ new IntersectionObserver(([entry]) => {
 }).observe(searchCard);
 
 showSearch.addEventListener('click', () => {
+  setMode(true);
   searchCard.scrollIntoView({ block: 'start' });
-  (keypadPanel.hidden ? addressMode : keypadMode).focus({ preventScroll: true });
-});
-element('show-favorites').addEventListener('click', () => {
-  closeDetail();
-  favorites.hidden = false;
-  favorites.scrollIntoView({ block: 'start' });
-  favoritesHeading.focus({ preventScroll: true });
+  keypadMode.focus({ preventScroll: true });
 });
 keypadMode.addEventListener('click', () => setMode(true));
-addressMode.addEventListener('click', () => setMode(false));
-addressForm.addEventListener('submit', searchByAddress);
+favoritesMode.addEventListener('click', () => setMode(false));
+streetInput.addEventListener('input', renderFilteredLineStops);
 keypad.addEventListener('click', (event) => {
   const button = event.target.closest('button');
   if (!button) return;
@@ -397,7 +392,7 @@ element('back').addEventListener('click', () => {
   closeDetail();
   const focusTarget = trigger.isConnected
     ? trigger
-    : favoriteList.querySelector('button') ?? (keypadPanel.hidden ? addressMode : keypadMode);
+    : favorites.hidden ? keypadMode : favoriteList.querySelector('button') ?? favoritesHeading;
   focusTarget.focus();
 });
 

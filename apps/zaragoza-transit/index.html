@@ -17,17 +17,14 @@
     <header class="masthead">
       <img src="./icons/icon-192.png" alt="" width="48" height="48">
       <h1>Zaragoza Transit</h1>
-      <button id="show-favorites" class="secondary favorite-button favorite-shortcut" type="button"
-        aria-label="Ir a favoritos" aria-controls="favorites">
-        <span aria-hidden="true">★</span>
-      </button>
     </header>
 
     <div id="search-screen">
       <section id="search-card" class="search-card" aria-label="Buscar paradas">
-        <div class="mode-switch" role="group" aria-label="Tipo de búsqueda">
+        <div class="mode-switch" role="group" aria-label="Vista de paradas">
           <button id="keypad-mode" type="button" aria-pressed="true" aria-controls="keypad-panel">Línea o poste</button>
-          <button id="address-mode" type="button" aria-pressed="false" aria-controls="address-form">Por dirección</button>
+          <button id="favorites-mode" class="favorites-mode" type="button" aria-label="Favoritos"
+            aria-pressed="false" aria-controls="favorites"><span aria-hidden="true">★</span></button>
         </div>
 
         <div id="keypad-panel" class="keypad-panel">
@@ -77,14 +74,6 @@
             <ul id="post-list" class="stop-list"></ul>
           </div>
         </div>
-
-        <form id="address-form" class="search-form" hidden>
-          <div class="field">
-            <label for="stop-name">Calle o nombre de la parada</label>
-            <input id="stop-name" type="search" placeholder="P. ej., Plaza de España" autocomplete="off" required>
-          </div>
-          <div class="search-action"><button class="primary" type="submit">Buscar paradas</button></div>
-        </form>
       </section>
 
       <section id="favorites" class="favorites" aria-labelledby="favorites-heading" hidden>
@@ -96,6 +85,10 @@
       <section id="results" class="results" aria-labelledby="results-heading" hidden>
         <div class="section-heading"><h2 id="results-heading">Paradas</h2></div>
         <p id="results-count" class="status" role="status"></p>
+        <div id="line-filter" class="field line-filter" hidden>
+          <label for="stop-street">Filtrar por calle</label>
+          <input id="stop-street" type="search" placeholder="P. ej., Canal de Izas" autocomplete="off">
+        </div>
         <p id="search-status" class="status" role="status"></p>
         <ul id="stop-list" class="stop-list"></ul>
       </section>

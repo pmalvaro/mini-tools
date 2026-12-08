@@ -1,6 +1,6 @@
 const scope = self.registration.scope;
 const cachePrefix = `mini-tools:${scope}:`;
-const cacheName = `${cachePrefix}v20`;
+const cacheName = `${cachePrefix}v21`;
 const files = [
   './',
   './index.html',

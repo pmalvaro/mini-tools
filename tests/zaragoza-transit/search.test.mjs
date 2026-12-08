@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { describeStop, filterLinesByPrefix, findLinesByPrefix, findStopsByName, findStopsByNumber, linesForStops } from '../../apps/zaragoza-transit/data/search.mjs';
+import { describeStop, filterLinesByPrefix, filterStopsByStreet, findLinesByPrefix, findStopsByName, findStopsByNumber, linesForStops } from '../../apps/zaragoza-transit/data/search.mjs';
 
 const stops = [
   { transport: 'bus', id: 'tuZsa-688', title: '(688) P. Reyes De Aragón N.º 24 Líneas: 58, 28, N1' },
@@ -65,4 +65,21 @@ test('findStopsByNumber returns every numeric collision and accepts exact offici
   assert.deepEqual(findStopsByNumber(stops, 'rUrAl-329').map(({ id }) => id), ['rural-329']);
   assert.deepEqual(findStopsByNumber(stops, '28').map(({ id }) => id), []);
   assert.deepEqual(findStopsByNumber(stops, '  ').map(({ id }) => id), []);
+});
+
+test('street filters accept street prefixes and only search the selected line stops', () => {
+  const lineStops = findStopsByName(stops, 'bus', '28', '');
+  assert.deepEqual(filterStopsByStreet(lineStops, 'Paseo Reyes de Aragón'), lineStops);
+  assert.deepEqual(filterStopsByStreet(lineStops, 'delicias'), []);
+  assert.deepEqual(filterStopsByStreet(lineStops, ''), lineStops);
+  assert.deepEqual(filterStopsByStreet(lineStops, 'C/ Reyes de Aragon'), lineStops);
+});
+
+test('street filters ignore case and accents in the query and the catalog', () => {
+  const lineStops = [{ name: 'Av. Canal de Izas' }, { name: 'Peine del Viento / Peña Telera' }];
+
+  assert.deepEqual(filterStopsByStreet(lineStops, 'av. canal de izas'), [lineStops[0]]);
+  assert.deepEqual(filterStopsByStreet(lineStops, 'AVENIDA CANAL DE ÍZAS'), [lineStops[0]]);
+  assert.deepEqual(filterStopsByStreet(lineStops, 'PEÑA TELERA'), [lineStops[1]]);
+  assert.deepEqual(filterStopsByStreet(lineStops, 'PENA TELERA'), [lineStops[1]]);
 });
