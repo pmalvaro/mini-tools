@@ -34,11 +34,16 @@ const favoritesEmpty = element('favorites-empty');
 const favoriteList = element('favorite-list');
 const newGroup = element('new-group');
 const groupForm = element('group-form');
+const groupFormHeading = element('group-form-heading');
+const groupNameField = element('group-name-field');
 const groupName = element('group-name');
 const groupOptions = element('group-options');
+const groupOptionsHint = element('group-options-hint');
 const groupList = element('group-list');
+const editGroupIcon = element('edit-group-icon');
 const groupStatus = element('group-status');
 const saveGroup = element('save-group');
+const deleteGroup = element('delete-group');
 const favoriteToggle = element('toggle-favorite');
 const favoriteStar = element('favorite-star');
 const favoriteStatus = element('favorite-status');
@@ -66,6 +71,7 @@ let selectedLine = null;
 let keypadQuery = '';
 let busCatalogMessage = '';
 let lineStops = [];
+let editingGroup = null;
 
 function node(tag, className, text) {
   const child = document.createElement(tag);
@@ -151,8 +157,7 @@ function closeDetail() {
   selected = null;
   panels = [];
   arrivalWarning.reset();
-  groupHeading.append(refresh);
-  groupHeading.after(favoriteStatus, warningElement);
+  detailPanels.before(favoriteStatus, warningElement);
   detailPanels.replaceChildren();
   detail.hidden = true;
   searchScreen.hidden = false;
@@ -242,18 +247,36 @@ function stopKey(stop) {
 function validGroups(groups) {
   return Array.isArray(groups) && groups.every((group) =>
     typeof group?.name === 'string' && group.name.trim().length > 0 &&
+    (group.id === undefined || (typeof group.id === 'string' && group.id.length > 0)) &&
     validFavorites(group.stops) && group.stops.length >= 2 &&
     new Set(group.stops.map(stopKey)).size === group.stops.length);
 }
 
 function readGroups() {
-  return storage.read(groupsKey, validGroups).value ?? [];
+  const groups = storage.read(groupsKey, validGroups).value ?? [];
+  // Match groups saved before IDs were introduced. The next write persists these IDs.
+  return groups.map((group, index) => ({ ...group, id: group.id ?? `legacy:${index}` }));
 }
 
 function renderGroups() {
-  groupList.replaceChildren(...readGroups().map(({ name, stops }) =>
-    listRow(name, `${stops.length} paradas`, (trigger) =>
-      openDetail(name, stops.map((stop) => ({ stop })), trigger))));
+  groupList.replaceChildren(...readGroups().map((group) => {
+    const { id, name, stops } = group;
+    const row = listRow(name, `${stops.length} paradas`, (trigger) =>
+      openDetail(name, stops.map((stop) => ({ stop })), trigger));
+    row.className = 'group-row';
+    row.dataset.groupId = id;
+    const edit = node('button', 'secondary group-edit');
+    edit.type = 'button';
+    edit.setAttribute('aria-label', `Editar grupo ${name}`);
+    edit.addEventListener('click', () => showGroupForm(group));
+    edit.append(editGroupIcon.content.cloneNode(true));
+    row.prepend(edit);
+    return row;
+  }));
+}
+
+function findGroupRow(id) {
+  return [...groupList.children].find((row) => row.dataset.groupId === id);
 }
 
 function selectedGroupKeys() {
@@ -261,12 +284,17 @@ function selectedGroupKeys() {
 }
 
 function updateGroupSave() {
-  saveGroup.disabled = !groupName.value.trim() || selectedGroupKeys().size < 2;
+  saveGroup.disabled = (!editingGroup && !groupName.value.trim()) || selectedGroupKeys().size < 2;
 }
 
-function renderGroupOptions(saved) {
-  const checked = selectedGroupKeys();
-  groupOptions.replaceChildren(...saved.map((stop) => {
+function groupChoices(saved) {
+  const stops = [...(editingGroup?.stops ?? []), ...saved];
+  return [...new Map(stops.map((stop) => [stopKey(stop), stop])).values()];
+}
+
+function renderGroupOptions(saved, checked = selectedGroupKeys()) {
+  const choices = groupChoices(saved);
+  groupOptions.replaceChildren(...choices.map((stop) => {
     const option = node('label', 'stop-result group-option');
     const checkbox = node('input', '');
     checkbox.type = 'checkbox';
@@ -276,31 +304,91 @@ function renderGroupOptions(saved) {
     option.append(checkbox, stopInfo(stop.name, stopMetadata(stop)));
     return option;
   }));
+  groupOptionsHint.hidden = !editingGroup || choices.length > editingGroup.stops.length;
   updateGroupSave();
 }
 
-function showGroupForm(show) {
+function setGroupFormVisible(show) {
   groupForm.hidden = !show;
   groupList.hidden = show;
   favoriteList.hidden = show;
-  newGroup.setAttribute('aria-expanded', String(show));
-  groupForm.reset();
-  groupStatus.textContent = '';
-  renderFavorites(readFavorites());
-  if (show) groupName.focus();
+  newGroup.setAttribute('aria-expanded', String(show && !editingGroup));
 }
 
-function createGroup(event) {
+function showGroupForm(group = null) {
+  editingGroup = group;
+  setGroupFormVisible(true);
+  groupForm.reset();
+  groupStatus.textContent = '';
+  groupFormHeading.hidden = !group;
+  groupFormHeading.textContent = group ? `Editar «${group.name}»` : '';
+  groupNameField.hidden = Boolean(group);
+  groupName.disabled = Boolean(group);
+  deleteGroup.hidden = !group;
+  const saved = readFavorites();
+  renderFavoritesControls(saved);
+  renderGroupOptions(saved, new Set(group?.stops.map(stopKey)));
+  (group ? groupFormHeading : groupName).focus();
+}
+
+function closeGroupForm() {
+  editingGroup = null;
+  setGroupFormVisible(false);
+  renderFavoritesControls(readFavorites());
+}
+
+function focusAfterGroupChange(target) {
+  (target ?? (newGroup.hidden ? favoritesHeading : newGroup)).focus();
+}
+
+function currentGroupIndex(groups) {
+  const index = groups.findIndex(({ id }) => id === editingGroup.id);
+  if (JSON.stringify(groups[index]) !== JSON.stringify(editingGroup)) {
+    closeGroupForm();
+    renderGroups();
+    groupStatus.textContent = 'El grupo cambió en otra pestaña. Abre de nuevo el grupo para editarlo.';
+    focusAfterGroupChange(groupList.querySelector('.group-edit'));
+    return -1;
+  }
+  return index;
+}
+
+function saveGroupChanges(event) {
   event.preventDefault();
-  const name = groupName.value.trim();
   const keys = selectedGroupKeys();
-  const stops = readFavorites().filter((stop) => keys.delete(stopKey(stop)));
+  const stops = groupChoices(readFavorites()).filter((stop) => keys.has(stopKey(stop)));
+  const name = editingGroup?.name ?? groupName.value.trim();
   if (!name || stops.length < 2) return;
-  const error = storage.write(groupsKey, [{ name, stops }, ...readGroups()], validGroups);
-  showGroupForm(false);
+  const groups = readGroups();
+  const wasEditing = Boolean(editingGroup);
+  const id = editingGroup?.id ?? crypto.getRandomValues(new Uint32Array(4)).join('-');
+  if (wasEditing) {
+    const index = currentGroupIndex(groups);
+    if (index === -1) return;
+    groups[index] = { id, name, stops };
+  } else {
+    groups.unshift({ id, name, stops });
+  }
+  writeGroups(groups);
+  focusAfterGroupChange(findGroupRow(id)?.querySelector(wasEditing ? '.group-edit' : '.stop-result'));
+}
+
+function writeGroups(groups) {
+  const error = storage.write(groupsKey, groups, validGroups);
+  closeGroupForm();
   renderGroups();
-  groupStatus.textContent = error ? 'El grupo solo se conserva mientras esta página siga abierta.' : '';
-  groupList.querySelector('button').focus();
+  groupStatus.textContent = error ? 'El cambio solo se conserva mientras esta página siga abierta.' : '';
+}
+
+function removeGroup() {
+  if (!editingGroup || !window.confirm(`¿Eliminar el grupo «${editingGroup.name}»?`)) return;
+  const groups = readGroups();
+  const index = currentGroupIndex(groups);
+  if (index === -1) return;
+  groups.splice(index, 1);
+  const nextId = groups[index]?.id ?? groups[index - 1]?.id;
+  writeGroups(groups);
+  focusAfterGroupChange(findGroupRow(nextId)?.querySelector('.group-edit'));
 }
 
 function renderFavoriteToggle(saved, stop) {
@@ -309,10 +397,14 @@ function renderFavoriteToggle(saved, stop) {
   favoriteStar.textContent = isFavorite ? '★' : '☆';
 }
 
+function renderFavoritesControls(saved) {
+  favoritesEmpty.hidden = saved.length > 0 || !groupForm.hidden;
+  newGroup.hidden = Boolean(editingGroup) || (new Set(saved.map(stopKey)).size < 2 && groupForm.hidden);
+}
+
 function renderFavorites(saved) {
   favoriteList.replaceChildren(...saved.map((stop) => stopRow(stop, null)));
-  favoritesEmpty.hidden = saved.length > 0 || !groupForm.hidden;
-  newGroup.hidden = new Set(saved.map(stopKey)).size < 2 && groupForm.hidden;
+  renderFavoritesControls(saved);
   if (!groupForm.hidden) renderGroupOptions(saved);
   if (selected?.stop) renderFavoriteToggle(saved, selected.stop);
 }
@@ -414,7 +506,6 @@ function openDetail(name, stops, trigger) {
   detailPanels.replaceChildren(...panels.map(({ section }) => section));
   if (single) {
     const { header, heading } = panels[0];
-    header.append(refresh);
     header.after(favoriteStatus, warningElement);
     detail.setAttribute('aria-labelledby', heading.id);
     heading.focus();
@@ -452,13 +543,18 @@ element('reset-keypad').addEventListener('click', () => updateKeypad(''));
 retryLines.addEventListener('click', loadBusLines);
 refresh.addEventListener('click', loadArrivals);
 favoriteToggle.addEventListener('click', toggleFavorite);
-newGroup.addEventListener('click', () => showGroupForm(groupForm.hidden));
-element('cancel-group').addEventListener('click', () => {
-  showGroupForm(false);
-  (newGroup.hidden ? favoritesHeading : newGroup).focus();
+newGroup.addEventListener('click', () => {
+  if (groupForm.hidden) showGroupForm();
+  else closeGroupForm();
 });
+element('cancel-group').addEventListener('click', () => {
+  const target = findGroupRow(editingGroup?.id)?.querySelector('.group-edit');
+  closeGroupForm();
+  focusAfterGroupChange(target);
+});
+deleteGroup.addEventListener('click', removeGroup);
 groupForm.addEventListener('input', updateGroupSave);
-groupForm.addEventListener('submit', createGroup);
+groupForm.addEventListener('submit', saveGroupChanges);
 element('back').addEventListener('click', () => {
   const trigger = selected.trigger;
   closeDetail();

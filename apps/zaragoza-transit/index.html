@@ -82,17 +82,20 @@
           <button id="new-group" class="secondary" type="button" aria-controls="group-form" aria-expanded="false" hidden>Crear grupo</button>
         </div>
         <form id="group-form" hidden>
-          <div class="field">
+          <h3 id="group-form-heading" tabindex="-1" hidden></h3>
+          <div id="group-name-field" class="field">
             <label for="group-name">Nombre del grupo</label>
             <input id="group-name" name="name" type="text" maxlength="60" required>
           </div>
           <fieldset>
             <legend>Selecciona al menos dos paradas</legend>
             <div id="group-options" class="stop-list"></div>
+            <p id="group-options-hint" class="hint" hidden>Marca otra parada como favorita para poder añadirla al grupo.</p>
           </fieldset>
           <div class="group-actions">
             <button id="save-group" class="primary" type="submit" disabled>Guardar grupo</button>
             <button id="cancel-group" class="secondary" type="button">Cancelar</button>
+            <button id="delete-group" class="secondary" type="button" hidden>Eliminar grupo</button>
           </div>
         </form>
         <p id="group-status" class="status" role="status"></p>
@@ -119,23 +122,37 @@
 
     <section id="detail" class="detail" aria-labelledby="detail-heading" hidden>
       <div class="detail-toolbar">
-        <button id="back" class="secondary" type="button">Volver a las paradas</button>
+        <button id="back" class="secondary" type="button" aria-label="Volver a las paradas">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+            stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
+            <path d="M19 12H5m7-7-7 7 7 7"/>
+          </svg>
+        </button>
         <button id="toggle-favorite" class="secondary favorite-button" type="button"
           aria-label="Parada favorita" aria-pressed="false">
           <span id="favorite-star" aria-hidden="true">☆</span>
         </button>
-      </div>
-      <div id="group-heading" class="section-heading">
-        <div>
+        <div id="group-heading">
           <h2 id="detail-heading" tabindex="-1"></h2>
           <p id="detail-meta" class="stop-meta"></p>
         </div>
-        <button id="refresh" class="secondary" type="button">Actualizar</button>
+        <button id="refresh" class="secondary" type="button" aria-label="Actualizar">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+            stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
+            <path d="M20 4v5h-5m5 0-2.4-2.4A8 8 0 0 0 4 10M4 20v-5h5m-5 0 2.4 2.4A8 8 0 0 0 20 14"/>
+          </svg>
+        </button>
       </div>
       <p id="favorite-status" class="status" role="status"></p>
       <p id="arrival-warning" class="status warning" role="status"></p>
       <div id="detail-panels"></div>
     </section>
+    <template id="edit-group-icon">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+        stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
+        <path d="m15 5 4 4M4 20l5-1L20 8a2.8 2.8 0 0 0-4-4L5 15z"/>
+      </svg>
+    </template>
     <template id="arrival-panel">
       <section class="arrival-panel">
         <div class="section-heading">
